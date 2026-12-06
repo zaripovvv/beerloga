@@ -877,6 +877,11 @@ function searchSheet(){
 let xlsxP=null;
 const loadXLSX=()=>xlsxP||(xlsxP=new Promise((res,rej)=>{if(window.XLSX)return res(window.XLSX);const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>window.XLSX?res(window.XLSX):rej();s.onerror=()=>{xlsxP=null;rej()};document.head.appendChild(s)}));
 async function saveFile(name,data){
+  if(window.BeerlogaAndroid&&window.BeerlogaAndroid.save){try{
+    const buf=data instanceof Blob?new Uint8Array(await data.arrayBuffer()):typeof data==='string'?new TextEncoder().encode(data):new Uint8Array(data);
+    let bin='';for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));
+    if(window.BeerlogaAndroid.save(name,btoa(bin))==='ok')return true}catch(e){}
+    toast('Не удалось сохранить файл');return false}
   let dl=null;try{if(window.claude&&window.claude.use)dl=await Promise.race([window.claude.use('downloads'),sleep(4000).then(()=>null)])}catch(e){}
   if(dl){try{await dl.save({filename:name,data});return true}catch(e){if(e&&e.code==='declined')return false;if(e&&e.code==='host_unavailable'){toast('Здесь нельзя сохранить файл — откройте приложение в браузере');return false}}}
   try{const blob=data instanceof Blob?data:new Blob([data]);const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);return true}catch(e){toast('Не удалось сохранить файл');return false}}
