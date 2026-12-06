@@ -232,7 +232,7 @@ const LS='beerloga.v1', LSD='beerloga.dirty', LSP='beerloga.prefs';
 const DCATS=['Обед','Салат','Первое блюдо','Второе блюдо','Другое'];
 const UNITS=['порция','штука','кг'];
 const DEF_EXP=[['Продукты',1],['Мясо',1],['Овощи',1],['Молочные продукты',1],['Упаковка',1],['Контейнеры',1],['Доставка',0],['Бензин',0],['Зарплата',0],['Коммунальные расходы',0],['Прочее',0]];
-const blank=()=>({v:1,dishes:[],shops:[],templates:[],deliveries:[],payments:[],expenses:[],expCats:DEF_EXP.map(([n,c],i)=>({id:'c'+i,name:n,inCost:!!c})),settings:{mode:'cost',cur:'сом'}});
+const blank=()=>({v:1,dishes:[],shops:[],templates:[],deliveries:[],payments:[],expenses:[],expCats:DEF_EXP.map(([n,c],i)=>({id:'c'+i,name:n,inCost:!!c})),settings:{mode:'cost',cur:'сом',name:'Мадина'}});
 function normalize(o){const b=blank();if(!o||typeof o!=='object')return b;
   for(const k of['dishes','shops','deliveries','payments','expenses'])b[k]=Array.isArray(o[k])?o[k].filter(x=>x&&typeof x==='object'&&x.id):[];
   b.templates=Array.isArray(o.templates)?o.templates.filter(t=>t&&t.id&&Array.isArray(t.items)):[];
@@ -434,7 +434,7 @@ function vHome(){
     <div class="hint">Расходы и оплаты добавляйте по мере появления — всё посчитается само.</div></div>`:''}
   <h2>Последние операции ${recent.length?'<button class="btn sm" data-a="ftab" data-f="hist">Вся история</button>':''}</h2>
   <div class="list">${recent.length?recent.map(opRow).join(''):'<div class="card empty">Пока нет операций</div>'}</div>`}
-function greet(){const h=new Date().getHours();return h<5?'Доброй ночи':h<12?'Доброе утро':h<18?'Добрый день':'Добрый вечер'}
+function greet(){const h=new Date().getHours(),g=h<5?'Доброй ночи':h<12?'Доброе утро':h<18?'Добрый день':'Добрый вечер',n=String(S.settings.name||'').trim();return n?g+', '+n+'!':g}
 
 /* ============ ПОСТАВКИ ============ */
 function vDeliveries(){
@@ -578,6 +578,8 @@ function vSet(){
   <h2>Категории расходов <button class="btn sm" data-a="newCat">+ Категория</button></h2>
   <div class="card">${S.expCats.map(c=>`<div class="sw"><button class="btn sm" style="flex:1;justify-content:flex-start;background:none;border:0;padding:0" data-a="editCat" data-id="${esc(c.id)}">${esc(c.name)}</button><span class="mut" style="font-size:13px">${c.inCost?'входит в себестоимость':'обычный расход'}</span></div>`).join('')}
   <div class="hint">«Входит в себестоимость» — для закупок, которые уже заложены в себестоимость порции (продукты, упаковка). При расчёте «по себестоимости» они не вычитаются второй раз.</div></div>
+  <h2>Имя в приветствии</h2>
+  <input class="in" data-name="1" value="${esc(S.settings.name||'')}" placeholder="Например, Мадина" maxlength="30">
   <h2>Валюта</h2>
   <div class="chips">${['сом','₸','₽','$'].map(c=>`<button class="chip ${S.settings.cur===c?'on':''}" data-a="cur" data-k="${c}">${c}</button>`).join('')}</div>
   <h2>Данные</h2>
@@ -946,7 +948,8 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!
   if(el.tagName==='INPUT')return f(el);e.preventDefault();f(el)});
 document.addEventListener('change',e=>{const el=e.target;
   if(el.dataset.per){const k=el.dataset.per;P[k]={...P[k],[el.dataset.f]:el.value};savePrefs();render()}
-  if(el.dataset.sel){st[el.dataset.sel]=el.value;render()}});
+  if(el.dataset.sel){st[el.dataset.sel]=el.value;render()}
+  if(el.dataset.name){S.settings.name=el.value.trim();touch('ref');toast('Имя сохранено')}});
 let inT=null;
 document.addEventListener('input',e=>{const el=e.target;if(!el.dataset.in)return;st[el.dataset.in]=el.value;clearTimeout(inT);inT=setTimeout(()=>{const pos=el.selectionStart;render();const n=$(`[data-in="${el.dataset.in}"]`);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}},220)});
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')close()});
