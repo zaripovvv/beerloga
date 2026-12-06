@@ -263,7 +263,7 @@ const dirty=new Set((()=>{try{return JSON.parse(lsGet(LSD)||'[]')}catch(e){retur
 let col=null, cloud='off', writing=false, known=new Set(), flushT=null, cloudErr='';
 const mk=date=>'m-'+String(date).slice(0,7);
 function saveLocal(){localOK=lsSet(LS,JSON.stringify(S));lsSet(LSD,JSON.stringify([...dirty]));setSync()}
-function touch(...keys){keys.flat().forEach(k=>k&&dirty.add(k));ver++;saveLocal();clearTimeout(flushT);flushT=setTimeout(flush,400)}
+function touch(...keys){if(USE_FB){ver++;localOK=lsSet(LS,JSON.stringify(S));fbSync();setSync();return}keys.flat().forEach(k=>k&&dirty.add(k));ver++;saveLocal();clearTimeout(flushT);flushT=setTimeout(flush,400)}
 function allKeys(){const s=new Set(['ref',...known]);for(const x of[...S.deliveries,...S.payments,...S.expenses])s.add(mk(x.date));return[...s]}
 const touchAll=()=>touch(allKeys());
 function docBody(k){if(k==='ref')return{dishes:S.dishes,shops:S.shops,templates:S.templates,expCats:S.expCats,settings:S.settings};
@@ -310,6 +310,7 @@ async function initCloud(){
   },err=>{clearTimeout(timer);cloud='err';cloudErr='Облако недоступно. Данные сохраняются на этом устройстве.';banner();setSync()});
 }
 function setSync(){const el=$('#sync');if(!el)return;let c='',t='На устройстве';
+  if(USE_FB&&bizCode){c={on:'on',wait:'busy',offline:'busy',err:'err'}[fbState]||'';t={on:'Общая база',wait:'Подключаю…',offline:'Без сети',err:'На телефоне'}[fbState]||'Общая база';el.className='sync '+c;el.lastElementChild.textContent=t;return}
   if(cloud==='on'){c=writing||dirty.size?'busy':'on';t=writing||dirty.size?'Сохраняю…':'В облаке'}
   else if(cloud==='wait'){c='busy';t='Подключаю…'}
   else if(cloud==='err'){c='err';t='На устройстве'}
@@ -318,7 +319,79 @@ function setSync(){const el=$('#sync');if(!el)return;let c='',t='На устро
 function banner(){const b=$('#banner');let m='';
   if(!localOK&&cloud!=='on')m='Браузер не даёт сохранять данные. Откройте приложение в обычном окне Safari/Chrome (не в режиме инкогнито) или регулярно делайте резервную копию.';
   else if(cloud==='err'&&cloudErr)m=cloudErr;
+  else if(USE_FB&&fbMsg&&fbState!=='on')m=fbMsg;
   b.innerHTML=m?`<div class="ban"><div>${esc(m)}</div></div>`:''}
+
+
+/* ============ общая база (Firebase) ============ */
+const FB_CONFIG={apiKey:"AIzaSyB0q17Upi2Nn9JFLGOSSTdwnYilOibcGG0",authDomain:"beerloga-cd422.firebaseapp.com",projectId:"beerloga-cd422",storageBucket:"beerloga-cd422.firebasestorage.app",messagingSenderId:"865346280080",appId:"1:865346280080:web:cab235c47a71eecfb8d615"};
+const FBV='10.14.1', CODE_HASH='h11g7fyc';
+const USE_FB=!window.claude&&(location.protocol==='https:'||!!window.__FBMOCK);
+const codeHash=c=>{let h=5381;const t='bizcode:'+c;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;return'h'+h.toString(36)};
+let bizCode=lsGet('beerloga.code')||'';if(bizCode&&codeHash(bizCode)!==CODE_HASH)bizCode='';
+let fb=null,synced=null,fbState='off',fbMsg='';
+const LOCAL0=JSON.parse(JSON.stringify(S));
+let migrated=lsGet('beerloga.migrated')==='1';
+const KINDS=['deliveries','payments','expenses','dishes','shops','templates'];
+const MONTHLY={deliveries:1,payments:1,expenses:1};
+const recLoc=(k,r)=>MONTHLY[k]?['months',String(r.date).slice(0,7),k]:['ref',k,'items'];
+function snapOf(st){const o={};for(const k of KINDS){o[k]={};for(const r of st[k])o[k][r.id]=JSON.stringify(r)}
+  const{name,curChosen,...rest}=st.settings;o.settings=JSON.stringify({...rest,expCats:st.expCats});return o}
+function fbErr(e){const c=e&&e.code||'';fbState='err';
+  fbMsg=c==='permission-denied'?'Нет доступа к общей базе. Данные пока сохраняются на этом телефоне.':c==='unavailable'?'Нет связи с базой. Всё сохранится, когда появится интернет.':'Общая база временно недоступна. Данные сохраняются на этом телефоне.';
+  if(c==='unavailable')fbState='offline';banner();setSync()}
+function fbSync(){if(!fb||!synced)return;const now=snapOf(S),ops=[];
+  for(const k of KINDS){const cur=now[k],old=synced[k]||{};
+    for(const id in cur)if(cur[id]!==old[id]){const r=JSON.parse(cur[id]),p=recLoc(k,r);
+      if(old[id]){const q=recLoc(k,JSON.parse(old[id]));if(q[1]!==p[1])ops.push([q,id,null])}
+      ops.push([p,id,r])}
+    for(const id in old)if(!(id in cur))ops.push([recLoc(k,JSON.parse(old[id])),id,null])}
+  if(now.settings!==synced.settings)ops.push([['ref','settings',null],null,JSON.parse(now.settings)]);
+  synced=now;
+  for(const[p,id,val]of ops){const ref=fb.doc(fb.db,'biz',bizCode,p[0],p[1]);
+    const data=p[2]?{[p[2]]:{[id]:val===null?fb.deleteField():val}}:val;
+    fb.setDoc(ref,data,{merge:true}).catch(fbErr)}}
+const fdocs={months:{},ref:{}},got={months:false,ref:false},srv={months:false,ref:false};
+function rebuild(){if(!got.months||!got.ref)return;
+  const n=blank();
+  for(const m of Object.values(fdocs.months))for(const k in MONTHLY)n[k].push(...Object.values(m[k]||{}));
+  for(const k of['dishes','shops','templates'])n[k]=Object.values((fdocs.ref[k]||{}).items||{});
+  const st=fdocs.ref.settings||{};
+  n.settings={...S.settings};if(st.cur)n.settings.cur=st.cur;n.settings.curChosen=true;
+  if('pin'in st)n.settings.pin=st.pin;if(st.mode)n.settings.mode=st.mode;
+  n.expCats=Array.isArray(st.expCats)&&st.expCats.length?st.expCats:S.expCats;
+  const fresh=normalize(n);
+  if(!migrated){if(!(srv.months&&srv.ref))return;
+    migrated=true;lsSet('beerloga.migrated','1');synced=snapOf(fresh);
+    for(const k of KINDS){const ids=new Set(fresh[k].map(r=>r.id));for(const r of LOCAL0[k])if(!ids.has(r.id))fresh[k].push(r)}
+    if(!fdocs.ref.settings){fresh.settings={...fresh.settings,...LOCAL0.settings,name:S.settings.name};fresh.expCats=LOCAL0.expCats}
+    S=fresh;fbSync()}
+  else{S=fresh;synced=snapOf(S)}
+  ver++;localOK=lsSet(LS,JSON.stringify(S));render()}
+function listen(c){fb.onSnapshot(fb.collection(fb.db,'biz',bizCode,c),{includeMetadataChanges:true},snap=>{
+  for(const ch of snap.docChanges()){if(ch.type==='removed')delete fdocs[c][ch.doc.id];else fdocs[c][ch.doc.id]=ch.doc.data()}
+  got[c]=true;if(!snap.metadata.fromCache)srv[c]=true;
+  fbState=snap.metadata.fromCache?'offline':'on';if(fbState==='on')fbMsg='';rebuild();banner();setSync()},fbErr)}
+async function loadFB(){const b='https://www.gstatic.com/firebasejs/'+FBV+'/';
+  const[a,au,fs]=await Promise.all([import(b+'firebase-app.js'),import(b+'firebase-auth.js'),import(b+'firebase-firestore.js')]);return{...a,...au,...fs}}
+async function fbInit(){fbState='wait';setSync();
+  try{const M=window.__FBMOCK||await loadFB();
+    const app=M.initializeApp(FB_CONFIG),auth=M.getAuth(app);let db;
+    try{db=M.initializeFirestore(app,{localCache:M.persistentLocalCache({tabManager:M.persistentMultipleTabManager()})})}catch(e){db=M.getFirestore(app)}
+    fb={...M,db};
+    await new Promise(r=>{const u=M.onAuthStateChanged(auth,()=>{u&&u();r()})});
+    if(!auth.currentUser)await M.signInAnonymously(auth);
+    listen('months');listen('ref')}
+  catch(e){fbErr(e)}}
+function codeSheet(){
+  sheet(`<div style="text-align:center;padding:8px 0 4px"><div style="font-size:24px;font-weight:800">BEERLOGA</div><div class="mut" style="margin-top:6px">Введите код бизнеса, чтобы видеть общие данные</div></div>
+  <form id="fm" novalidate><input class="in money" name="code" placeholder="BEER-XXXX-XXXX" autocapitalize="characters" autocomplete="off" style="text-align:center;letter-spacing:.06em">
+  <div class="btns"><button class="btn p">Подключиться</button></div>
+  <div class="hint" style="text-align:center">Код знают мама и Зинур. Его нужно ввести один раз.</div></form>`,sh=>{
+    $('.grab',sh).remove();const f=$('#fm',sh);onClose=()=>setTimeout(()=>{if(!bizCode)codeSheet()},50);
+    f.onsubmit=e=>{e.preventDefault();const c=f.code.value.toUpperCase().replace(/[^A-Z0-9-]/g,'');
+      if(codeHash(c)!==CODE_HASH){f.code.classList.add('err');return toast('Неверный код')}
+      bizCode=c;lsSet('beerloga.code',c);onClose=null;close();fbInit();toast('Подключено к общей базе')}})}
 
 /* ============ финансовая логика ============ */
 const netQ=it=>Math.max(0,num(it.qty)-Math.min(num(it.ret),num(it.qty)));
@@ -619,7 +692,7 @@ function vSet(){
   <div class="card">${S.templates.map(t=>`<div class="sw"><span><b>${esc(t.name)}</b><br><span class="mut" style="font-size:13px">${esc(shopN(t.shopId))} · ${esc(itemsFrom(t.items).map(i=>i.name+' × '+qtyF(num(i.qty))).join(', '))}</span></span><button class="btn sm d" data-a="delTpl" data-id="${esc(t.id)}">Удалить</button></div>`).join('')||'<div class="mut" style="font-size:14px">Шаблонов пока нет.</div>'}
   <div class="hint">Шаблон создаётся галочкой «Сохранить как шаблон» в новой поставке или кнопкой «Сделать шаблоном» в карточке поставки. Цены в шаблоне не хранятся — всегда берутся текущие.</div></div>
   <h2>Где хранятся данные</h2>
-  <div class="card" style="font-size:15px">${cloud==='on'?'<b class="g">В облаке Claude.</b> Если телефон потеряется, данные останутся — достаточно войти в Claude на новом телефоне и открыть эту же ссылку.':'<b class="rd">Только на этом телефоне.</b> Если его потерять, данные пропадут. Откройте приложение по ссылке в Claude со своим аккаунтом (с правом редактирования) — или регулярно сохраняйте резервную копию.'}</div>
+  <div class="card" style="font-size:15px">${USE_FB&&bizCode?`<b class="g">В общей базе.</b> Мама, Зинур и девочки видят одни и те же данные. Если телефон потеряется — ничего не пропадёт.<div style="margin-top:12px">Код для подключения: <b class="gd" style="letter-spacing:.06em">${esc(bizCode)}</b></div><div class="hint">Дайте этот код девочкам — без пароля финансы им не видны.</div>`:cloud==='on'?'<b class="g">В облаке Claude.</b> Если телефон потеряется, данные останутся — достаточно войти в Claude на новом телефоне и открыть эту же ссылку.':'<b class="rd">Только на этом телефоне.</b> Если его потерять, данные пропадут. Откройте приложение по ссылке в Claude со своим аккаунтом (с правом редактирования) — или регулярно сохраняйте резервную копию.'}</div>
   <h2>Резервная копия</h2>
   <div class="card"><div class="two"><button class="btn" data-a="backup">Сохранить копию</button><button class="btn" data-a="restore">Восстановить</button></div>
   <div class="hint">Сохраняйте копию раз в неделю. Из неё можно вернуть все данные на этом или новом телефоне.</div></div>
@@ -967,7 +1040,7 @@ async function exportXlsx(){
   catch(e){// без интернета — CSV, который тоже открывается в Excel
     const csv='﻿'+r.sheets.map(([n,rows])=>n+'\n'+rows.map(x=>x.map(v=>{const s=String(v??'');return/[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(';')).join('\n')).join('\n\n');
     if(await saveFile(name.replace('.xlsx','.csv'),csv))toast('Сохранено в CSV (откроется в Excel)')}}
-function backupDue(){if(cloud==='on'||!hasData())return false;const l=prefs.lastBackup||'';return!l||l<addDays(today(),-7)}
+function backupDue(){if(cloud==='on'||USE_FB&&bizCode||!hasData())return false;const l=prefs.lastBackup||'';return!l||l<addDays(today(),-7)}
 async function backup(){const data=JSON.stringify({app:'BEERLOGA',v:1,exportedAt:new Date().toISOString(),data:S},null,1);
   if(await saveFile(`BEERLOGA копия ${today()}.json`,data)){prefs.lastBackup=today();lsSet(LSP,JSON.stringify({P,lastBackup:prefs.lastBackup}));render();toast('Копия сохранена')}}
 async function restoreFile(file){
@@ -1032,7 +1105,7 @@ $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')close()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#ov').classList.contains('show'))close()});
 $('#file').addEventListener('change',e=>{const f=e.target.files[0];if(f)restoreFile(f)});
 window.addEventListener('hashchange',()=>{readHash();render()});
-window.addEventListener('storage',e=>{if(e.key===LS&&e.newValue){try{S=normalize(JSON.parse(e.newValue));ver++;render()}catch(_){}}});
+window.addEventListener('storage',e=>{if(!USE_FB&&e.key===LS&&e.newValue){try{S=normalize(JSON.parse(e.newValue));ver++;render()}catch(_){}}});
 // смена дня, пока приложение открыто
 let lastDay=today();setInterval(()=>{if(today()!==lastDay){lastDay=today();ver++;if(!$('#ov').classList.contains('show'))render()}},60000);
 
@@ -1045,7 +1118,8 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 if(!window.claude&&location.protocol==='https:'){
   try{if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 initCloud();
-window.__B={get cloud(){return cloud},get S(){return S},calc,stats,allocate,periodRange,reportRows};
+if(USE_FB){if(bizCode)fbInit();else setTimeout(codeSheet,300)}
+window.__B={get fbState(){return fbState},get cloud(){return cloud},get S(){return S},calc,stats,allocate,periodRange,reportRows};
 }
 </script>
 </body>
