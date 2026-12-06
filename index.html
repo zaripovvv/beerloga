@@ -184,6 +184,10 @@ textarea.in{min-height:70px;resize:vertical}
 .ban div{background:rgba(239,90,76,.12);border:1px solid rgba(239,90,76,.35);border-radius:14px;padding:10px 14px;font-size:14px}
 .sw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
 .sw input{width:24px;height:24px;accent-color:var(--gold)}
+.dots{display:flex;gap:14px;justify-content:center;margin:20px 0}.dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--mut)}.dots i.f{background:var(--gold);border-color:var(--gold)}
+.dots.bad{animation:shake .35s}@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.pad{display:grid;grid-template-columns:repeat(3,72px);gap:12px;justify-content:center}.pad button{height:64px;border-radius:50%;border:1px solid var(--line);background:var(--s2);font-size:24px;font-weight:600}
+.kassa .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}.kassa .cell b{font-size:17px}
 @media(max-width:380px){.act{min-height:76px;font-size:15px}.big{font-size:32px}}
 </style>
 <div class="ov" id="ov"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -375,6 +379,18 @@ function periodUI(key,withAll){const p=P[key];
   return`<div class="chips">${ks.map(([k,l])=>`<button class="chip ${p.k===k?'on':''}" data-a="per" data-key="${key}" data-k="${k}">${l}</button>`).join('')}</div>`+
   (p.k==='custom'?`<div class="range"><input class="in" type="date" data-per="${key}" data-f="from" value="${esc(p.from||today())}" aria-label="С"><input class="in" type="date" data-per="${key}" data-f="to" value="${esc(p.to||today())}" aria-label="По"></div>`:'')}
 
+/* ============ пароль на финансы ============ */
+const pinHash=p=>{let h=5381;const t='beerloga:'+p;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;return'h'+h.toString(36)};
+let unlocked=(()=>{try{return sessionStorage.getItem('beerloga.fin')==='1'||localStorage.getItem('beerloga.fin')==='1'}catch(e){return false}})();
+const FIN=()=>!S.settings.pin||unlocked;
+function setUnlock(v,remember){unlocked=v;try{if(v){sessionStorage.setItem('beerloga.fin','1');if(remember)localStorage.setItem('beerloga.fin','1')}else{sessionStorage.removeItem('beerloga.fin');localStorage.removeItem('beerloga.fin')}}catch(e){}}
+function vPin(){return`<h1>Финансы</h1><div class="card" style="text-align:center;padding:24px 18px">
+  <div style="font-size:17px;font-weight:600">Введите пароль</div><div class="mut" style="font-size:14px;margin-top:4px">Прибыль, расходы и аналитика закрыты паролем</div>
+  <div class="dots" id="dots">${'<i></i>'.repeat(4)}</div>
+  <div class="pad">${[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k=>k===''?'<span></span>':`<button data-a="pin" data-k="${k}">${k}</button>`).join('')}</div>
+  <label class="sw" style="border:0;justify-content:center;gap:10px;margin-top:6px"><input type="checkbox" id="remember"><span style="font-size:15px">Запомнить на этом телефоне</span></label></div>`}
+let pinBuf='';
+
 /* ============ навигация ============ */
 const TABS=[['home','Главная','home'],['deliveries','Поставки','box'],['dishes','Блюда','dish'],['shops','Магазины','shop'],['finance','Финансы','chart']];
 const FT=[['an','Аналитика'],['exp','Расходы'],['pay','Платежи'],['hist','История'],['set','Ещё']];
@@ -402,7 +418,34 @@ function opRow(o){
 const groupByDate=list=>{let out='',last='';for(const o of list){if(o.date!==last){last=o.date;out+=`<div class="dhead">${esc(fmtD(o.date))}</div>`}out+=opRow(o)}return out};
 
 /* ============ ГЛАВНАЯ ============ */
+function vKassa(){
+  const[a,b]=periodRange(P.home),s=stats(a,b),pl=periodLabel(P.home),c=calc();
+  const pays=s.ps.slice().sort((x,y)=>byDate(y,x));
+  const recent=ops().filter(o=>o.t!=='exp').slice(0,6);
+  return`<h1>${esc(greet())}</h1>
+  ${periodUI('home')}
+  <section class="hero kassa">
+    <div class="lbl">Касса ${esc(pl)} — получено денег</div>
+    <div class="big g">${money(s.received)}</div>
+    <div class="row3">
+      <div class="cell"><span class="lbl">Оплат</span><b>${pays.length}</b></div>
+      <div class="cell"><span class="lbl">Поставок</span><b>${s.ds.length}</b></div>
+      <div class="cell"><span class="lbl">Блюд</span><b>${qtyF(s.units)}</b></div>
+    </div>
+    <div class="hint">Поставлено на ${money(s.revenue)}. Магазины всего должны ${money(c.debt)}.</div>
+  </section>
+  <div class="acts">
+    <button class="act p" data-a="newDel">${ico('box')}Добавить поставку</button>
+    <button class="act" data-a="newPay">${ico('coin','var(--green)')}Принять оплату</button>
+  </div>
+  ${S.templates.length?`<h2>Быстрые поставки</h2><div class="list">${S.templates.map(t=>`<button class="item" data-a="useTpl" data-id="${esc(t.id)}"><span class="ic">${ico('box','var(--gold)')}</span><span class="tx"><span class="t">${esc(t.name)}</span><span class="s">${esc(shopN(t.shopId))} · ${esc(itemsFrom(t.items).map(i=>i.name+' × '+qtyF(num(i.qty))).join(', '))}</span></span><span class="v">${money(tplTotal(t))}</span></button>`).join('')}</div>`:''}
+  <h2>Оплаты ${esc(pl)}</h2>
+  <div class="list">${pays.length?pays.map(p=>opRow({t:'pay',id:p.id,date:p.date,title:shopN(p.shopId),sub:p.src?'Оплата при поставке':(p.comment||'Оплата'),amount:num(p.amount)})).join(''):'<div class="card empty">Оплат пока нет</div>'}</div>
+  <h2>Последние операции</h2>
+  <div class="list">${recent.length?recent.map(opRow).join(''):'<div class="card empty">Пока нет операций</div>'}</div>
+  <div class="by">BEERLOGA · by <b>Zinur</b></div>`}
 function vHome(){
+  if(!FIN())return vKassa();
   const[a,b]=periodRange(P.home),s=stats(a,b),pl=periodLabel(P.home);
   const t=today(),ms=stats(t.slice(0,8)+'01',monthEnd(t)),c=calc();
   const recent=ops().slice(0,6);
@@ -440,7 +483,7 @@ function vHome(){
   <h2>Последние операции ${recent.length?'<button class="btn sm" data-a="ftab" data-f="hist">Вся история</button>':''}</h2>
   <div class="list">${recent.length?recent.map(opRow).join(''):'<div class="card empty">Пока нет операций</div>'}</div>
   <div class="by">BEERLOGA · by <b>Zinur</b></div>`}
-function greet(){const h=new Date().getHours(),g=h<5?'Доброй ночи':h<12?'Доброе утро':h<18?'Добрый день':'Добрый вечер',n=String(S.settings.name||'').trim();return n?g+', '+n+'!':g}
+function greet(){const h=new Date().getHours(),g=h<5?'Доброй ночи':h<12?'Доброе утро':h<18?'Добрый день':'Добрый вечер',n=FIN()?String(S.settings.name||'').trim():'';return n?g+', '+n+'!':g+'!'}
 
 /* ============ ПОСТАВКИ ============ */
 function vDeliveries(){
@@ -463,8 +506,8 @@ function vDishes(){
   const L=S.dishes.filter(d=>!q||(d.name+' '+d.cat+' '+(d.comment||'')).toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
   return`<h1>Мои блюда</h1>
   ${S.dishes.length?`<input class="search" type="search" placeholder="Поиск блюда" value="${esc(st.sq)}" data-in="sq">`:''}
-  <div class="list">${L.map(d=>{const k=dishCalc(num(d.cost),num(d.price));return`<button class="item" data-a="editDish" data-id="${esc(d.id)}"><span class="ic">${ico('dish','var(--gold)')}</span><span class="tx"><span class="t">${esc(d.name)}</span><span class="s">${esc(d.cat)} · себест. ${money(d.cost)} · наценка ${pct(k.markup)}</span></span><span class="v">${money(d.price)}<small class="${k.p>=0?'g':'rd'}">+${money(k.p)} / ${esc(d.unit)}</small></span></button>`}).join('')||`<div class="card empty">${S.dishes.length?'Ничего не найдено':'Добавьте блюда и салаты, которые вы готовите.<br>Цена и себестоимость подставятся в поставки сами.'}</div>`}</div>
-  <button class="fab" data-a="newDish">${ico('plus')}Блюдо</button>`}
+  <div class="list">${L.map(d=>{const k=dishCalc(num(d.cost),num(d.price));return`<button class="item" data-a="editDish" data-id="${esc(d.id)}"><span class="ic">${ico('dish','var(--gold)')}</span><span class="tx"><span class="t">${esc(d.name)}</span><span class="s">${esc(d.cat)}${FIN()?` · себест. ${money(d.cost)} · наценка ${pct(k.markup)}`:' · за '+esc(d.unit)}</span></span><span class="v">${money(d.price)}${FIN()?`<small class="${k.p>=0?'g':'rd'}">+${money(k.p)} / ${esc(d.unit)}</small>`:''}</span></button>`}).join('')||`<div class="card empty">${S.dishes.length?'Ничего не найдено':'Добавьте блюда и салаты, которые вы готовите.<br>Цена и себестоимость подставятся в поставки сами.'}</div>`}</div>
+  ${FIN()?`<button class="fab" data-a="newDish">${ico('plus')}Блюдо</button>`:''}`}
 
 /* ============ МАГАЗИНЫ ============ */
 function vShops(){
@@ -477,7 +520,8 @@ function vShops(){
 
 /* ============ ФИНАНСЫ ============ */
 function vFinance(){
-  return`<h1>Финансы</h1><div class="seg">${FT.map(([k,l])=>`<button class="${ftab===k?'on':''}" data-a="ftab" data-f="${k}">${l}</button>`).join('')}</div><div style="margin-top:14px">${({an:vAn,exp:vExp,pay:vPay,hist:vHist,set:vSet})[ftab]()}</div>`}
+  if(!FIN())return vPin();
+  return`<h1 style="display:flex;justify-content:space-between;align-items:center">Финансы${S.settings.pin?'<button class="btn sm" data-a="lock">Закрыть</button>':''}</h1><div class="seg">${FT.map(([k,l])=>`<button class="${ftab===k?'on':''}" data-a="ftab" data-f="${k}">${l}</button>`).join('')}</div><div style="margin-top:14px">${({an:vAn,exp:vExp,pay:vPay,hist:vHist,set:vSet})[ftab]()}</div>`}
 function barRows(rows,fmt,color){const mx=Math.max(...rows.map(r=>Math.abs(r[1])),0)||1;
   return rows.length?`<div class="bars">${rows.map(r=>`<div class="r"><span>${esc(r[0])}</span><b class="nw">${fmt(r[1])}${r[2]?` <span class="mut" style="font-weight:500">${esc(r[2])}</span>`:''}</b><div class="bar"><i style="width:${Math.max(2,Math.abs(r[1])/mx*100)}%;background:${r[1]<0?'var(--red)':color||'var(--gold)'}"></i></div></div>`).join('')}</div>`:'<div class="mut">Нет данных за этот период</div>'}
 function dayProfit(from,to){return stats(from,to)}
@@ -568,6 +612,9 @@ function vSet(){
   <div class="card"><div class="mut" style="font-size:14px;margin-bottom:8px">Период отчёта</div>${periodUI('an',true)}
   <button class="btn p w" style="margin-top:12px" data-a="xlsx">Скачать отчёт Excel</button>
   <div class="hint">В файле: сводка, поставки, платежи, расходы, долги магазинов, блюда — ${esc(periodLabel(P.an))}.</div></div>
+  <h2>Пароль на финансы</h2>
+  <div class="card"><div style="font-size:15px">${S.settings.pin?'<b class="g">Пароль установлен.</b> Без него видна только касса, поставки, оплаты и магазины.':'Пароля нет — финансы видят все.'}</div>
+  <button class="btn w" style="margin-top:12px" data-a="setPin">${S.settings.pin?'Изменить или убрать пароль':'Поставить пароль'}</button></div>
   <h2>Шаблоны поставок</h2>
   <div class="card">${S.templates.map(t=>`<div class="sw"><span><b>${esc(t.name)}</b><br><span class="mut" style="font-size:13px">${esc(shopN(t.shopId))} · ${esc(itemsFrom(t.items).map(i=>i.name+' × '+qtyF(num(i.qty))).join(', '))}</span></span><button class="btn sm d" data-a="delTpl" data-id="${esc(t.id)}">Удалить</button></div>`).join('')||'<div class="mut" style="font-size:14px">Шаблонов пока нет.</div>'}
   <div class="hint">Шаблон создаётся галочкой «Сохранить как шаблон» в новой поставке или кнопкой «Сделать шаблоном» в карточке поставки. Цены в шаблоне не хранятся — всегда берутся текущие.</div></div>
@@ -669,7 +716,7 @@ function shopCard(id){
   <div class="grid2"><div class="card kpi"><span class="lbl">Осталось оплатить</span><b class="${o.debt>0?'rd':'g'}">${money(o.debt)}</b></div>
   <div class="card kpi"><span class="lbl">Оплачено</span><b class="g">${money(o.received)}</b></div>
   <div class="card kpi"><span class="lbl">Всего поставок на</span><b>${money(o.total)}</b></div>
-  <div class="card kpi"><span class="lbl">Прибыль с магазина</span><b>${money(o.profit)}</b></div></div>
+  ${FIN()?`<div class="card kpi"><span class="lbl">Прибыль с магазина</span><b>${money(o.profit)}</b></div>`:`<div class="card kpi"><span class="lbl">Поставок</span><b>${o.count||0}</b></div>`}</div>
   ${o.credit>0?`<div class="hint">Аванс магазина: ${money(o.credit)} — зачтётся в следующие поставки.</div>`:''}
   ${s.comment?`<div class="hint">${esc(s.comment)}</div>`:''}
   <div class="row-actions"><button class="btn p" data-a="newPay" data-shop="${esc(id)}">Принять оплату</button><button class="btn" data-a="newDel" data-shop="${esc(id)}">Новая поставка</button><button class="btn" data-a="editShop" data-id="${esc(id)}">Изменить</button></div>
@@ -714,7 +761,7 @@ function deliveryForm(d,opts={}){
     $('#again',sh).onclick=e=>{const b=e.target.closest('[data-again]');if(!b)return;const k=b.dataset.again;const srcL=k==='last'?lastDel(m.shopId):S.templates.find(t=>t.id===k);if(!srcL)return;
       const its=itemsFrom(srcL.items);if(!its.length)return toast('Блюд из той поставки больше нет');m.items=its;drawLines();again()};
     if(f.asTpl)f.asTpl.onchange=()=>{f.tplName.hidden=!f.asTpl.checked;if(f.asTpl.checked&&!f.tplName.value)f.tplName.value=m.shopId?shopN(m.shopId):''};
-    const dishOpts=sel=>`<option value="">Выберите блюдо</option>`+S.dishes.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(x=>`<option value="${esc(x.id)}" ${sel===x.id?'selected':''}>${esc(x.name)} — ${esc(money(x.price))}</option>`).join('')+`<option value="__new">+ Новое блюдо</option>`;
+    const dishOpts=sel=>`<option value="">Выберите блюдо</option>`+S.dishes.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(x=>`<option value="${esc(x.id)}" ${sel===x.id?'selected':''}>${esc(x.name)} — ${esc(money(x.price))}</option>`).join('')+(FIN()?`<option value="__new">+ Новое блюдо</option>`:'');
     const drawLines=()=>{$('#lines',sh).innerHTML=m.items.map((it,i)=>`<div class="line" data-i="${i}">
       <div class="lhead"><select class="in" data-k="dishId" aria-label="Блюдо">${dishOpts(it.dishId)}${it.dishId&&!S.dishes.some(x=>x.id===it.dishId)?`<option value="${esc(it.dishId)}" selected>${esc(it.name)} (удалено)</option>`:''}</select>${m.items.length>1?`<button type="button" class="x" data-rm="${i}" aria-label="Убрать">×</button>`:''}</div>
       <div class="two"><div><div class="mini">Количество${it.unit?', '+esc(it.unit):''}</div><input class="in" data-k="qty" inputmode="decimal" value="${esc(it.qty)}" placeholder="0"></div>
@@ -723,7 +770,7 @@ function deliveryForm(d,opts={}){
     const pay=()=>{const t=Math.max(0,totals().total-Math.max(0,otherPaid));return m.pay==='now'?t:m.pay==='part'?Math.min(r2(num(f.payAmt.value)),t):0};
     const totals=()=>{const fake={items:m.items};return{total:dTotal(fake),cost:dCost(fake),loss:dRetLoss(fake),retSum:dRetSum(fake),units:dUnits(fake)}};
     const calcT=()=>{const t=totals(),p=pay();
-      $('#tot',sh).innerHTML=`<div><span>Сумма поставки (к оплате)</span><b class="gd">${money(t.total)}</b></div><div><span>Себестоимость</span><b>${money(t.cost)}</b></div><div><span>Валовая прибыль</span><b class="${t.total-t.cost<0?'rd':'g'}">${money(t.total-t.cost)}</b></div>${t.retSum?`<div><span>Возвращено на сумму</span><b class="mut">${money(t.retSum)}</b></div>`:''}${t.total>0?`<div><span>Останется долг</span><b class="${t.total-p-Math.max(0,otherPaid)>0.009?'rd':'g'}">${money(Math.max(0,t.total-p-Math.max(0,otherPaid)))}</b></div>`:''}`};
+      $('#tot',sh).innerHTML=`<div><span>Сумма поставки (к оплате)</span><b class="gd">${money(t.total)}</b></div>${FIN()?`<div><span>Себестоимость</span><b>${money(t.cost)}</b></div><div><span>Валовая прибыль</span><b class="${t.total-t.cost<0?'rd':'g'}">${money(t.total-t.cost)}</b></div>`:''}${t.retSum?`<div><span>Возвращено на сумму</span><b class="mut">${money(t.retSum)}</b></div>`:''}${t.total>0?`<div><span>Останется долг</span><b class="${t.total-p-Math.max(0,otherPaid)>0.009?'rd':'g'}">${money(Math.max(0,t.total-p-Math.max(0,otherPaid)))}</b></div>`:''}`};
     drawLines();again();
     $('#lines',sh).addEventListener('input',e=>{const el=e.target,i=+el.closest('.line').dataset.i,k=el.dataset.k;if(!k||k==='dishId')return;m.items[i][k]=el.value;calcT()});
     $('#lines',sh).addEventListener('change',e=>{const el=e.target;if(el.dataset.k!=='dishId')return;const i=+el.closest('.line').dataset.i;
@@ -770,7 +817,7 @@ function deliveryCard(id){
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:-4px"><button class="btn sm" data-a="openShop" data-id="${esc(d.shopId)}">${esc(shopN(d.shopId))}</button><span class="badge b-${sc}">${sl}</span></div>
   <div class="kv" style="margin-top:12px">${d.items.map(i=>`<div><span>${esc(i.name)}<br><span class="mut" style="font-size:13px">${qtyF(i.qty)} × ${money(i.price)}${num(i.ret)>0?` · вернули ${qtyF(i.ret)}`:''}</span></span><b>${money(netQ(i)*num(i.price))}</b></div>`).join('')}</div>
   <div class="calc"><div><span>К оплате</span><b class="gd">${money(dTotal(d))}</b></div><div><span>Оплачено</span><b class="g">${money(c.paid[d.id]||0)}</b></div><div><span>Осталось</span><b class="${(c.rem[d.id]||0)>0?'rd':''}">${money(c.rem[d.id]||0)}</b></div>
-  <div><span>Себестоимость</span><b>${money(dCost(d))}</b></div><div><span>Валовая прибыль</span><b>${money(dTotal(d)-dCost(d))}</b></div>${hasRet(d)?`<div><span>Возврат на сумму</span><b class="mut">${money(dRetSum(d))}</b></div><div><span>Потери на возврате (себест.)</span><b class="rd">${money(dRetLoss(d))}</b></div>`:''}</div>
+  ${FIN()?`<div><span>Себестоимость</span><b>${money(dCost(d))}</b></div><div><span>Валовая прибыль</span><b>${money(dTotal(d)-dCost(d))}</b></div>`:''}${hasRet(d)?`<div><span>Возврат на сумму</span><b class="mut">${money(dRetSum(d))}</b></div>${FIN()?`<div><span>Потери на возврате (себест.)</span><b class="rd">${money(dRetLoss(d))}</b></div>`:''}`:''}</div>
   ${d.comment?`<div class="hint">${esc(d.comment)}</div>`:''}
   <div class="row-actions">${(c.rem[d.id]||0)>0?`<button class="btn p" data-a="newPay" data-shop="${esc(d.shopId)}" data-del="${esc(d.id)}">Принять оплату</button>`:''}<button class="btn" data-a="editDel" data-id="${esc(d.id)}">Изменить</button><button class="btn" data-a="retDel" data-id="${esc(d.id)}">Оформить возврат</button><button class="btn" data-a="copyDel" data-id="${esc(d.id)}">Повторить</button><button class="btn" data-a="tplFromDel" data-id="${esc(d.id)}">Сделать шаблоном</button></div>`)}
 function quickDish(parentSh,cb){// форма поставки сохраняется и возвращается после добавления блюда
@@ -852,6 +899,17 @@ function expForm(x){
       touch(keys);close();render();toast(n?'Расход добавлен':'Сохранено')};
     if(!n)$('#del',sh).onclick=async()=>{if(!await ask('Удалить расход?',`${esc(x.name||(cat(x.catId)||{}).name||'')} — ${money(x.amount)}`,'Удалить',true))return;
       const prev=snapshot();S.expenses=S.expenses.filter(y=>y.id!==x.id);touch(mk(x.date));render();undoable(prev,'Расход удалён')}})}
+function pinForm(){
+  sheet(`${head('Пароль на финансы')}<form id="fm" novalidate>
+  <label class="f">Новый пароль — 4 цифры</label><input class="in money" name="p1" inputmode="numeric" maxlength="4" autocomplete="off" style="letter-spacing:.4em">
+  <label class="f">Повторите</label><input class="in money" name="p2" inputmode="numeric" maxlength="4" autocomplete="off" style="letter-spacing:.4em">
+  <div class="sub">Скажите пароль только себе и маме.</div>
+  <div class="btns">${S.settings.pin?'<button type="button" class="btn d" id="rm">Убрать пароль</button>':''}<button class="btn p">Сохранить</button></div></form>`,sh=>{
+    const f=$('#fm',sh);setTimeout(()=>f.p1.focus(),250);
+    f.onsubmit=e=>{e.preventDefault();const a=f.p1.value.trim(),b=f.p2.value.trim();
+      if(!/^\d{4}$/.test(a))return toast('Нужно ровно 4 цифры');if(a!==b)return toast('Пароли не совпадают');
+      S.settings.pin=pinHash(a);setUnlock(true,true);touch('ref');close();render();toast('Пароль установлен')};
+    const rm=$('#rm',sh);if(rm)rm.onclick=()=>{S.settings.pin='';touch('ref');close();render();toast('Пароль убран')}})}
 function catForm(c){const n=!c;c=c||{name:'',inCost:false};
   sheet(`${head(n?'Новая категория':'Категория')}<form id="fm"><label class="f">Название</label><input class="in" name="name" value="${esc(c.name)}">
   <label class="sw"><span>Входит в себестоимость блюд<br><span class="mut" style="font-size:14px">Для закупок продуктов и упаковки</span></span><input type="checkbox" name="inCost" ${c.inCost?'checked':''}></label>
@@ -867,7 +925,7 @@ function searchSheet(){
     const q=$('#q',sh);setTimeout(()=>q.focus(),200);
     const run=()=>{const v=q.value.trim().toLowerCase();if(!v){$('#res',sh).innerHTML='<div class="mut">Начните вводить</div>';return}
       const ds=S.dishes.filter(d=>d.name.toLowerCase().includes(v)).slice(0,5),ss=S.shops.filter(s=>(s.name+' '+(s.address||'')+' '+(s.phone||'')).toLowerCase().includes(v)).slice(0,5);
-      const os=ops().filter(o=>(o.title+' '+o.sub+' '+o.amount).toLowerCase().includes(v)).slice(0,20);
+      const os=ops().filter(o=>(FIN()||o.t!=='exp')&&(o.title+' '+o.sub+' '+o.amount).toLowerCase().includes(v)).slice(0,20);
       $('#res',sh).innerHTML=(ss.length?`<div class="dhead">Магазины</div><div class="list">${ss.map(s=>`<button class="item" data-a="openShop" data-id="${esc(s.id)}"><span class="ic">${ico('shop','var(--gold)')}</span><span class="tx"><span class="t">${esc(s.name)}</span></span></button>`).join('')}</div>`:'')+
       (ds.length?`<div class="dhead">Блюда</div><div class="list">${ds.map(d=>`<button class="item" data-a="editDish" data-id="${esc(d.id)}"><span class="ic">${ico('dish','var(--gold)')}</span><span class="tx"><span class="t">${esc(d.name)}</span></span><span class="v">${money(d.price)}</span></button>`).join('')}</div>`:'')+
       (os.length?`<div class="dhead">Операции</div><div class="list">${os.map(opRow).join('')}</div>`:'')||'<div class="mut">Ничего не найдено</div>'};
@@ -931,11 +989,17 @@ const A={
   htype:el=>{st.htype=el.dataset.k;render()},
   chart:el=>{st.chart=el.dataset.k;render()},
   newDel:el=>deliveryForm(null,{shop:el.dataset.shop}),
-  newExp:()=>expForm(null),
   newPay:el=>payForm(null,{shop:el.dataset.shop,del:el.dataset.del}),
-  newDish:()=>dishForm(null),
   newShop:()=>shopForm(null),
-  editDish:el=>dishForm(S.dishes.find(x=>x.id===el.dataset.id)),
+  editDish:el=>{if(!FIN())return toast('Блюда меняются после ввода пароля в «Финансах»');dishForm(S.dishes.find(x=>x.id===el.dataset.id))},
+  newDish:()=>{if(!FIN())return toast('Блюда добавляются после ввода пароля в «Финансах»');dishForm(null)},
+  newExp:()=>{if(!FIN())return toast('Расходы — после ввода пароля в «Финансах»');expForm(null)},
+  lock:()=>{setUnlock(false);go('home');toast('Финансы закрыты')},
+  pin:el=>{const k=el.dataset.k;if(k==='⌫')pinBuf=pinBuf.slice(0,-1);else if(pinBuf.length<4)pinBuf+=k;
+    $$('#dots i').forEach((d,i)=>d.classList.toggle('f',i<pinBuf.length));
+    if(pinBuf.length===4){const ok=pinHash(pinBuf)===S.settings.pin;const rem=$('#remember')&&$('#remember').checked;pinBuf='';
+      if(ok){setUnlock(true,rem);render();toast('Финансы открыты')}else{const d=$('#dots');d.classList.add('bad');setTimeout(()=>{d.classList.remove('bad');$$('#dots i').forEach(x=>x.classList.remove('f'))},400);toast('Неверный пароль')}}},
+  setPin:()=>pinForm(),
   editShop:el=>shopForm(S.shops.find(x=>x.id===el.dataset.id)),
   openShop:el=>shopCard(el.dataset.id),
   editDel:el=>deliveryForm(S.deliveries.find(x=>x.id===el.dataset.id)),
