@@ -9,6 +9,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BEERLOGA">
 <title>BEERLOGA — учёт</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap">
 <style>
@@ -971,9 +974,7 @@ render();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 // установка как приложение (PWA) — работает, когда файлы размещены на своём сайте
 if(!window.claude&&location.protocol==='https:'){
-  try{const l=document.createElement('link');l.rel='manifest';l.href='manifest.webmanifest';document.head.appendChild(l);
-    const t=document.createElement('link');t.rel='apple-touch-icon';t.href='icon-192.png';document.head.appendChild(t);
-    if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+  try{if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 initCloud();
 window.__B={get cloud(){return cloud},get S(){return S},calc,stats,allocate,periodRange,reportRows};
 }
