@@ -320,7 +320,7 @@ function banner(){const b=$('#banner');let m='';
   if(!localOK&&cloud!=='on')m='Браузер не даёт сохранять данные. Откройте приложение в обычном окне Safari/Chrome (не в режиме инкогнито) или регулярно делайте резервную копию.';
   else if(cloud==='err'&&cloudErr)m=cloudErr;
   else if(USE_FB&&fbMsg&&fbState!=='on')m=fbMsg;
-  b.innerHTML=m?`<div class="ban"><div>${esc(m)}</div></div>`:''}
+  b.innerHTML=m?`<div class="ban"><div>${esc(m)}${USE_FB&&bizCode&&fbState==='err'?' <button class="btn sm" style="margin-top:8px" data-a="fbRetry">Повторить</button>':''}</div></div>`:''}
 
 
 /* ============ общая база (Firebase) ============ */
@@ -337,8 +337,10 @@ const MONTHLY={deliveries:1,payments:1,expenses:1};
 const recLoc=(k,r)=>MONTHLY[k]?['months',String(r.date).slice(0,7),k]:['ref',k,'items'];
 function snapOf(st){const o={};for(const k of KINDS){o[k]={};for(const r of st[k])o[k][r.id]=JSON.stringify(r)}
   const{name,curChosen,...rest}=st.settings;o.settings=JSON.stringify({...rest,expCats:st.expCats});return o}
-function fbErr(e){const c=e&&e.code||'';fbState='err';
-  fbMsg=c==='permission-denied'?'Нет доступа к общей базе. Данные пока сохраняются на этом телефоне.':c==='unavailable'?'Нет связи с базой. Всё сохранится, когда появится интернет.':'Общая база временно недоступна. Данные сохраняются на этом телефоне.';
+let fbTry=0;
+function fbErr(e){const c=e&&e.code||(e&&e.name)||'';fbState='err';try{console.error('BEERLOGA FB',e)}catch(_){}
+  if(c!=='permission-denied'&&fbTry<1&&fb){fbTry++;fbInit(true);return}
+  fbMsg=c==='permission-denied'?'Нет доступа к общей базе. Данные пока сохраняются на этом телефоне.':c==='unavailable'?'Нет связи с базой. Всё сохранится, когда появится интернет.':'Общая база недоступна ('+(c||String(e&&e.message||e).slice(0,60))+'). Данные сохраняются на этом телефоне.';
   if(c==='unavailable')fbState='offline';banner();setSync()}
 function fbSync(){if(!fb||!synced)return;const now=snapOf(S),ops=[];
   for(const k of KINDS){const cur=now[k],old=synced[k]||{};
@@ -374,10 +376,11 @@ function listen(c){fb.onSnapshot(fb.collection(fb.db,'biz',bizCode,c),{includeMe
   fbState=snap.metadata.fromCache?'offline':'on';if(fbState==='on')fbMsg='';rebuild();banner();setSync()},fbErr)}
 async function loadFB(){const b='https://www.gstatic.com/firebasejs/'+FBV+'/';
   const[a,au,fs]=await Promise.all([import(b+'firebase-app.js'),import(b+'firebase-auth.js'),import(b+'firebase-firestore.js')]);return{...a,...au,...fs}}
-async function fbInit(){fbState='wait';setSync();
+async function fbInit(simple){fbState='wait';fbMsg='';banner();setSync();
   try{const M=window.__FBMOCK||await loadFB();
-    const app=M.initializeApp(FB_CONFIG),auth=M.getAuth(app);let db;
-    try{db=M.initializeFirestore(app,{localCache:M.persistentLocalCache({tabManager:M.persistentMultipleTabManager()})})}catch(e){db=M.getFirestore(app)}
+    const app=M.initializeApp(FB_CONFIG,simple?'beerloga-simple':undefined),auth=M.getAuth(app);let db;
+    if(simple)db=M.getFirestore(app);
+    else try{db=M.initializeFirestore(app,{localCache:M.persistentLocalCache({tabManager:M.persistentMultipleTabManager()})})}catch(e){db=M.getFirestore(app)}
     fb={...M,db};
     await new Promise(r=>{const u=M.onAuthStateChanged(auth,()=>{u&&u();r()})});
     if(!auth.currentUser)await M.signInAnonymously(auth);
@@ -1073,6 +1076,7 @@ const A={
     if(pinBuf.length===4){const ok=pinHash(pinBuf)===S.settings.pin;const rem=$('#remember')&&$('#remember').checked;pinBuf='';
       if(ok){setUnlock(true,rem);render();toast('Финансы открыты')}else{const d=$('#dots');d.classList.add('bad');setTimeout(()=>{d.classList.remove('bad');$$('#dots i').forEach(x=>x.classList.remove('f'))},400);toast('Неверный пароль')}}},
   setPin:()=>pinForm(),
+  fbRetry:()=>location.reload(),
   editShop:el=>shopForm(S.shops.find(x=>x.id===el.dataset.id)),
   openShop:el=>shopCard(el.dataset.id),
   editDel:el=>deliveryForm(S.deliveries.find(x=>x.id===el.dataset.id)),
