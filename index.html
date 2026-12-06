@@ -187,6 +187,10 @@ textarea.in{min-height:70px;resize:vertical}
 .dots{display:flex;gap:14px;justify-content:center;margin:20px 0}.dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--mut)}.dots i.f{background:var(--gold);border-color:var(--gold)}
 .dots.bad{animation:shake .35s}@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 .pad{display:grid;grid-template-columns:repeat(3,72px);gap:12px;justify-content:center}.pad button{height:64px;border-radius:50%;border:1px solid var(--line);background:var(--s2);font-size:24px;font-weight:600}
+.shift .shead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.shift .shead .mut{font-size:14px;margin-left:auto}
+.shift .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.shift .cell{background:var(--s2);border-radius:14px;padding:10px 12px}.shift .cell .lbl{font-size:13px;color:var(--mut)}.shift .cell b{display:block;font-size:17px;white-space:nowrap}
+.live{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(95,208,143,.2);display:inline-block;animation:pulse 1.6s infinite}@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(95,208,143,.05)}}
+.shift{margin-top:12px}
 .kassa .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}.kassa .cell b{font-size:17px}
 @media(max-width:380px){.act{min-height:76px;font-size:15px}.big{font-size:32px}}
 </style>
@@ -241,9 +245,9 @@ const LS='beerloga.v1', LSD='beerloga.dirty', LSP='beerloga.prefs';
 const DCATS=['Обед','Салат','Первое блюдо','Второе блюдо','Другое'];
 const UNITS=['порция','штука','кг'];
 const DEF_EXP=[['Продукты',1],['Мясо',1],['Овощи',1],['Молочные продукты',1],['Упаковка',1],['Контейнеры',1],['Доставка',0],['Бензин',0],['Зарплата',0],['Коммунальные расходы',0],['Прочее',0]];
-const blank=()=>({v:1,dishes:[],shops:[],templates:[],deliveries:[],payments:[],expenses:[],expCats:DEF_EXP.map(([n,c],i)=>({id:'c'+i,name:n,inCost:!!c})),settings:{mode:'cost',cur:'сом',name:'Мадина'}});
+const blank=()=>({v:1,dishes:[],shops:[],templates:[],shifts:[],deliveries:[],payments:[],expenses:[],expCats:DEF_EXP.map(([n,c],i)=>({id:'c'+i,name:n,inCost:!!c})),settings:{mode:'cost',cur:'сом',name:'Мадина'}});
 function normalize(o){const b=blank();if(!o||typeof o!=='object')return b;
-  for(const k of['dishes','shops','deliveries','payments','expenses'])b[k]=Array.isArray(o[k])?o[k].filter(x=>x&&typeof x==='object'&&x.id):[];
+  for(const k of['dishes','shops','deliveries','payments','expenses','shifts'])b[k]=Array.isArray(o[k])?o[k].filter(x=>x&&typeof x==='object'&&x.id):[];
   b.templates=Array.isArray(o.templates)?o.templates.filter(t=>t&&t.id&&Array.isArray(t.items)):[];
   if(Array.isArray(o.expCats)&&o.expCats.length)b.expCats=o.expCats.filter(c=>c&&c.id&&c.name);
   b.settings={...b.settings,...(o.settings||{})};if(!b.settings.curChosen)b.settings.cur='сом';
@@ -254,7 +258,7 @@ let S=blank();
 try{const raw=lsGet(LS);if(raw)S=normalize(JSON.parse(raw))}catch(e){}
 const hasData=()=>S.dishes.length+S.shops.length+S.deliveries.length+S.payments.length+S.expenses.length>0;
 let prefs={};try{prefs=JSON.parse(lsGet(LSP)||'{}')||{}}catch(e){}
-const P=Object.assign({home:{k:'today'},an:{k:'month'},hist:{k:'month'},exp:{k:'month'},pay:{k:'month'}},prefs.P||{});
+const P=Object.assign({sh:{k:'week'},home:{k:'today'},an:{k:'month'},hist:{k:'month'},exp:{k:'month'},pay:{k:'month'}},prefs.P||{});
 const savePrefs=()=>lsSet(LSP,JSON.stringify({P,lastBackup:prefs.lastBackup}));
 
 /* ============ хранение: телефон + облако ============ */
@@ -332,8 +336,8 @@ let bizCode=lsGet('beerloga.code')||'';if(bizCode&&codeHash(bizCode)!==CODE_HASH
 let fb=null,synced=null,fbState='off',fbMsg='';
 const LOCAL0=JSON.parse(JSON.stringify(S));
 let migrated=lsGet('beerloga.migrated')==='1';
-const KINDS=['deliveries','payments','expenses','dishes','shops','templates'];
-const MONTHLY={deliveries:1,payments:1,expenses:1};
+const KINDS=['deliveries','payments','expenses','shifts','dishes','shops','templates'];
+const MONTHLY={deliveries:1,payments:1,expenses:1,shifts:1};
 const recLoc=(k,r)=>MONTHLY[k]?['months',String(r.date).slice(0,7),k]:['ref',k,'items'];
 function snapOf(st){const o={};for(const k of KINDS){o[k]={};for(const r of st[k])o[k][r.id]=JSON.stringify(r)}
   const{name,curChosen,...rest}=st.settings;o.settings=JSON.stringify({...rest,expCats:st.expCats});return o}
@@ -394,7 +398,7 @@ function codeSheet(){
     $('.grab',sh).remove();const f=$('#fm',sh);onClose=()=>setTimeout(()=>{if(!bizCode)codeSheet()},50);
     f.onsubmit=e=>{e.preventDefault();const c=f.code.value.toUpperCase().replace(/[^A-Z0-9-]/g,'');
       if(codeHash(c)!==CODE_HASH){f.code.classList.add('err');return toast('Неверный код')}
-      bizCode=c;lsSet('beerloga.code',c);onClose=null;close();fbInit();toast('Подключено к общей базе')}})}
+      bizCode=c;lsSet('beerloga.code',c);onClose=null;close();fbInit();toast('Подключено к общей базе');if(!WHO)setTimeout(()=>nameSheet(),400)}})}
 
 /* ============ финансовая логика ============ */
 const netQ=it=>Math.max(0,num(it.qty)-Math.min(num(it.ret),num(it.qty)));
@@ -455,6 +459,16 @@ function periodUI(key,withAll){const p=P[key];
   return`<div class="chips">${ks.map(([k,l])=>`<button class="chip ${p.k===k?'on':''}" data-a="per" data-key="${key}" data-k="${k}">${l}</button>`).join('')}</div>`+
   (p.k==='custom'?`<div class="range"><input class="in" type="date" data-per="${key}" data-f="from" value="${esc(p.from||today())}" aria-label="С"><input class="in" type="date" data-per="${key}" data-f="to" value="${esc(p.to||today())}" aria-label="По"></div>`:'')}
 
+/* ============ кто работает на этом телефоне ============ */
+let WHO=lsGet('beerloga.who')||'';
+const setWho=n=>{WHO=String(n||'').trim().slice(0,30);lsSet('beerloga.who',WHO)};
+function nameSheet(after){
+  sheet(`${head('Как вас зовут?')}<form id="fm" novalidate><input class="in money" name="nm" value="${esc(WHO)}" placeholder="Имя" autocomplete="given-name" maxlength="30" style="text-align:center">
+  <div class="sub" style="text-align:center">Имя будет видно в сменах и в записях, которые вы добавите.</div>
+  <div class="btns"><button class="btn p">Готово</button></div></form>`,sh=>{const f=$('#fm',sh);setTimeout(()=>f.nm.focus(),250);
+    f.onsubmit=e=>{e.preventDefault();const v=f.nm.value.trim();if(!v){f.nm.classList.add('err');return toast('Введите имя')}
+      setWho(v);onClose=null;close();render();if(after)after()}})}
+
 /* ============ пароль на финансы ============ */
 const pinHash=p=>{let h=5381;const t='beerloga:'+p;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;return'h'+h.toString(36)};
 let unlocked=(()=>{try{return sessionStorage.getItem('beerloga.fin')==='1'||localStorage.getItem('beerloga.fin')==='1'}catch(e){return false}})();
@@ -469,7 +483,7 @@ let pinBuf='';
 
 /* ============ навигация ============ */
 const TABS=[['home','Главная','home'],['deliveries','Поставки','box'],['dishes','Блюда','dish'],['shops','Магазины','shop'],['finance','Финансы','chart']];
-const FT=[['an','Аналитика'],['exp','Расходы'],['pay','Платежи'],['hist','История'],['set','Ещё']];
+const FT=[['an','Аналитика'],['shf','Смены'],['exp','Расходы'],['pay','Платежи'],['hist','История'],['set','Ещё']];
 let tab='home',ftab='an';
 const st={dq:'',dst:'all',sq:'',shq:'',htype:'all',hshop:'',hdish:'',hq:'',chart:'rev'};
 function readHash(){const h=location.hash.slice(1);if(TABS.some(t=>t[0]===h))tab=h;else{const f=FT.find(t=>'f-'+t[0]===h);if(f){tab='finance';ftab=f[0]}}}
@@ -480,10 +494,10 @@ function renderNav(){$('#nav').innerHTML=TABS.map(([k,l,i])=>`<button class="${t
 function ops(){const L=[];
   for(const d of S.deliveries){const n=d.items.length;
     L.push({t:'del',id:d.id,date:d.date,ts:d.ts||0,shopId:d.shopId,dishes:d.items.map(i=>i.dishId),
-      title:shopN(d.shopId),sub:d.items.map(i=>i.name+' × '+qtyF(netQ(i))).join(', ')||'Без блюд',amount:dTotal(d),d});
+      title:shopN(d.shopId),sub:(d.items.map(i=>i.name+' × '+qtyF(netQ(i))).join(', ')||'Без блюд')+(d.by?' · '+d.by:''),amount:dTotal(d),d});
     if(hasRet(d))L.push({t:'ret',id:d.id,date:d.date,ts:(d.ts||0)+1,shopId:d.shopId,dishes:d.items.filter(i=>num(i.ret)>0).map(i=>i.dishId),
       title:'Возврат · '+shopN(d.shopId),sub:d.items.filter(i=>num(i.ret)>0).map(i=>i.name+' × '+qtyF(Math.min(num(i.ret),num(i.qty)))).join(', '),amount:dRetSum(d),d})}
-  for(const p of S.payments)L.push({t:'pay',id:p.id,date:p.date,ts:p.ts||0,shopId:p.shopId,dishes:[],title:shopN(p.shopId),sub:p.src?'Оплата при поставке':(p.comment||'Оплата'),amount:num(p.amount)});
+  for(const p of S.payments)L.push({t:'pay',id:p.id,date:p.date,ts:p.ts||0,shopId:p.shopId,dishes:[],title:shopN(p.shopId),sub:(p.src?'Оплата при поставке':(p.comment||'Оплата'))+(p.by?' · '+p.by:''),amount:num(p.amount)});
   for(const e of S.expenses)L.push({t:'exp',id:e.id,date:e.date,ts:e.ts||0,shopId:'',dishes:[],title:e.name||(cat(e.catId)||{}).name||'Расход',sub:((cat(e.catId)||{}).name||'')+(e.comment?' · '+e.comment:''),amount:num(e.amount)});
   return L.sort((a,b)=>byDate(b,a))}
 function opRow(o){
@@ -492,6 +506,40 @@ function opRow(o){
   else badge=`<small class="mut">${{ret:'возврат',pay:'получено',exp:'расход'}[o.t]}</small>`;
   return`<button class="item" data-a="open" data-t="${o.t}" data-id="${esc(o.id)}"><span class="ic">${ico(m[0],m[1])}</span><span class="tx"><span class="t">${esc(o.title)}</span><span class="s">${esc(fmtD(o.date))} · ${esc(o.sub)}</span></span><span class="v ${m[3]}">${m[2]}${money(o.amount)}${badge}</span></button>`}
 const groupByDate=list=>{let out='',last='';for(const o of list){if(o.date!==last){last=o.date;out+=`<div class="dhead">${esc(fmtD(o.date))}</div>`}out+=opRow(o)}return out};
+
+/* ============ СМЕНЫ ============ */
+const hm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const dur=ms=>{const m=Math.max(0,Math.round(ms/60000));return(m>=60?Math.floor(m/60)+' ч ':'')+(m%60)+' мин'};
+const openShifts=()=>S.shifts.filter(x=>!x.end).sort((a,b)=>a.start-b.start);
+const myShift=()=>WHO?openShifts().find(x=>x.name===WHO):null;
+function shiftStats(sh){const end=sh.end||Date.now(),inS=x=>x.by===sh.name&&(x.ts||0)>=sh.start&&(x.ts||0)<=end;
+  const ps=S.payments.filter(inS),ds=S.deliveries.filter(inS);
+  return{cash:r2(sum(ps,p=>num(p.amount))),pays:ps.length,dels:ds.length,units:sum(ds,dUnits),sum:r2(sum(ds,dTotal)),ms:end-sh.start}}
+function shiftBlock(){const mine=myShift(),others=openShifts().filter(x=>x!==mine);
+  let h='<section class="card shift">';
+  if(mine){const st=shiftStats(mine);
+    h+=`<div class="shead"><span class="live"></span><b>Ваша смена идёт</b><span class="mut">с ${hm(mine.start)} · ${dur(st.ms)}</span></div>
+    <div class="row3"><div class="cell"><span class="lbl">Принято</span><b class="g">${money(st.cash)}</b></div><div class="cell"><span class="lbl">Поставок</span><b>${st.dels}</b></div><div class="cell"><span class="lbl">Оплат</span><b>${st.pays}</b></div></div>
+    <button class="btn w" style="margin-top:12px" data-a="endShift" data-id="${esc(mine.id)}">Закрыть смену</button>`}
+  else h+=`<div class="shead"><b>${WHO?esc(WHO)+', начнём?':'Смена'}</b><span class="mut">${others.length?'':'Сейчас никто не на смене'}</span></div>
+    <button class="btn p w" style="margin-top:10px" data-a="startShift">Начать смену</button>`;
+  if(others.length)h+=`<div class="hint">Сейчас на смене: ${others.map(x=>`<b>${esc(x.name)}</b> с ${hm(x.start)}${x.date!==today()?' ('+esc(fmtD(x.date).toLowerCase())+')':''}`).join(', ')}</div>`;
+  return h+'</section>'}
+function startShift(){if(!WHO)return nameSheet(startShift);if(myShift())return;
+  S.shifts.push({id:uid(),name:WHO,date:today(),start:Date.now(),end:0});touch(mk(today()));render();toast('Смена началась. Удачного дня!')}
+function endShiftSheet(id,byOwner){const sh=S.shifts.find(x=>x.id===id);if(!sh)return;const st=shiftStats(sh);
+  sheet(`${head('Закрыть смену')}<div class="mut" style="margin-top:-6px">${esc(sh.name)} · ${esc(fmtD(sh.date))} с ${hm(sh.start)} до ${hm(Date.now())} · ${dur(st.ms)}</div>
+  <div class="calc"><div><span>Поставок</span><b>${st.dels} · ${qtyF(st.units)} блюд</b></div><div><span>Поставлено на</span><b>${money(st.sum)}</b></div><div><span>Оплат принято</span><b>${st.pays}</b></div></div>
+  <div class="hero" style="margin-top:12px;padding:16px"><div class="lbl">Сдать в кассу</div><div class="big g">${money(st.cash)}</div></div>
+  <div class="btns"><button class="btn" data-a="close">Отмена</button><button class="btn p" id="ok">Закрыть смену</button></div>`,el=>{
+    $('#ok',el).onclick=()=>{sh.end=Date.now();touch(mk(sh.date));close();render();toast(byOwner?'Смена закрыта':'Смена закрыта. Спасибо!')}})}
+function vShifts(){
+  const[a,b]=periodRange(P.sh||{k:'week'}),L=S.shifts.filter(x=>x.date>=a&&x.date<=b).sort((x,y)=>y.start-x.start);
+  const per={};for(const x of L){const st=shiftStats(x),o=per[x.name]||(per[x.name]={n:0,ms:0,cash:0,dels:0});o.n++;o.ms+=st.ms;o.cash+=st.cash;o.dels+=st.dels}
+  return`${periodUI('sh',true)}
+  ${openShifts().length?`<h2 style="margin-top:14px">Сейчас на смене</h2><div class="list">${openShifts().map(x=>{const st=shiftStats(x);return`<div class="item"><span class="ic"><span class="live"></span></span><span class="tx"><span class="t">${esc(x.name)}</span><span class="s">${esc(fmtD(x.date))} с ${hm(x.start)} · ${dur(st.ms)} · принято ${money(st.cash)}</span></span><button class="btn sm" data-a="endShiftOwner" data-id="${esc(x.id)}">Закрыть</button></div>`}).join('')}</div>`:''}
+  <h2>Итог по людям</h2><div class="card">${Object.keys(per).length?Object.entries(per).sort((x,y)=>y[1].ms-x[1].ms).map(([n,o])=>`<div class="sw"><span><b>${esc(n)}</b><br><span class="mut" style="font-size:13px">смен: ${o.n} · ${dur(o.ms)} · поставок: ${o.dels}</span></span><b class="g">${money(o.cash)}</b></div>`).join(''):'<div class="mut">Смен за этот период нет</div>'}</div>
+  <h2>Все смены</h2><div class="list">${L.map(x=>{const st=shiftStats(x);return`<div class="item"><span class="ic">${ico('home','var(--gold)')}</span><span class="tx"><span class="t">${esc(x.name)}</span><span class="s">${esc(fmtD(x.date))} · ${hm(x.start)}–${x.end?hm(x.end):'идёт'} · ${dur(st.ms)} · поставок ${st.dels}</span></span><span class="v g">${money(st.cash)}<small class="mut">принято</small></span></div>`}).join('')||'<div class="card empty">Нет смен</div>'}</div>`}
 
 /* ============ ГЛАВНАЯ ============ */
 function vKassa(){
@@ -510,6 +558,7 @@ function vKassa(){
     </div>
     <div class="hint">Поставлено на ${money(s.revenue)}. Магазины всего должны ${money(c.debt)}.</div>
   </section>
+  ${USE_FB||S.shifts.length?shiftBlock():''}
   <div class="acts">
     <button class="act p" data-a="newDel">${ico('box')}Добавить поставку</button>
     <button class="act" data-a="newPay">${ico('coin','var(--green)')}Принять оплату</button>
@@ -543,6 +592,7 @@ function vHome(){
     <div class="card kpi"><span class="lbl">Поставлено блюд ${esc(pl)}</span><b>${qtyF(s.units)}</b></div>
     <button class="card kpi tap" data-a="tab" data-t="finance"><span class="lbl">Прибыль за ${MN[new Date().getMonth()].toLowerCase()}</span><b class="${ms.net<0?'rd':'g'}">${money(ms.net)}</b></button>
   </div>
+  ${USE_FB||S.shifts.length?shiftBlock():''}
   <div class="acts">
     <button class="act p" data-a="newDel">${ico('box')}Добавить поставку</button>
     <button class="act" data-a="newExp">${ico('receipt','var(--red)')}Добавить расход</button>
@@ -559,7 +609,7 @@ function vHome(){
   <h2>Последние операции ${recent.length?'<button class="btn sm" data-a="ftab" data-f="hist">Вся история</button>':''}</h2>
   <div class="list">${recent.length?recent.map(opRow).join(''):'<div class="card empty">Пока нет операций</div>'}</div>
   <div class="by">BEERLOGA · by <b>Zinur</b></div>`}
-function greet(){const h=new Date().getHours(),g=h<5?'Доброй ночи':h<12?'Доброе утро':h<18?'Добрый день':'Добрый вечер',n=FIN()?String(S.settings.name||'').trim():'';return n?g+', '+n+'!':g+'!'}
+function greet(){const h=new Date().getHours(),g=h<5?'Доброй ночи':h<12?'Доброе утро':h<18?'Добрый день':'Добрый вечер',n=WHO||(FIN()?String(S.settings.name||'').trim():'');return n?g+', '+n+'!':g+'!'}
 
 /* ============ ПОСТАВКИ ============ */
 function vDeliveries(){
@@ -597,7 +647,7 @@ function vShops(){
 /* ============ ФИНАНСЫ ============ */
 function vFinance(){
   if(!FIN())return vPin();
-  return`<h1 style="display:flex;justify-content:space-between;align-items:center">Финансы${S.settings.pin?'<button class="btn sm" data-a="lock">Закрыть</button>':''}</h1><div class="seg">${FT.map(([k,l])=>`<button class="${ftab===k?'on':''}" data-a="ftab" data-f="${k}">${l}</button>`).join('')}</div><div style="margin-top:14px">${({an:vAn,exp:vExp,pay:vPay,hist:vHist,set:vSet})[ftab]()}</div>`}
+  return`<h1 style="display:flex;justify-content:space-between;align-items:center">Финансы${S.settings.pin?'<button class="btn sm" data-a="lock">Закрыть</button>':''}</h1><div class="seg">${FT.map(([k,l])=>`<button class="${ftab===k?'on':''}" data-a="ftab" data-f="${k}">${l}</button>`).join('')}</div><div style="margin-top:14px">${({an:vAn,shf:vShifts,exp:vExp,pay:vPay,hist:vHist,set:vSet})[ftab]()}</div>`}
 function barRows(rows,fmt,color){const mx=Math.max(...rows.map(r=>Math.abs(r[1])),0)||1;
   return rows.length?`<div class="bars">${rows.map(r=>`<div class="r"><span>${esc(r[0])}</span><b class="nw">${fmt(r[1])}${r[2]?` <span class="mut" style="font-weight:500">${esc(r[2])}</span>`:''}</b><div class="bar"><i style="width:${Math.max(2,Math.abs(r[1])/mx*100)}%;background:${r[1]<0?'var(--red)':color||'var(--gold)'}"></i></div></div>`).join('')}</div>`:'<div class="mut">Нет данных за этот период</div>'}
 function dayProfit(from,to){return stats(from,to)}
@@ -707,8 +757,8 @@ function vSet(){
   <h2>Категории расходов <button class="btn sm" data-a="newCat">+ Категория</button></h2>
   <div class="card">${S.expCats.map(c=>`<div class="sw"><button class="btn sm" style="flex:1;justify-content:flex-start;background:none;border:0;padding:0" data-a="editCat" data-id="${esc(c.id)}">${esc(c.name)}</button><span class="mut" style="font-size:13px">${c.inCost?'входит в себестоимость':'обычный расход'}</span></div>`).join('')}
   <div class="hint">«Входит в себестоимость» — для закупок, которые уже заложены в себестоимость порции (продукты, упаковка). При расчёте «по себестоимости» они не вычитаются второй раз.</div></div>
-  <h2>Имя в приветствии</h2>
-  <input class="in" data-name="1" value="${esc(S.settings.name||'')}" placeholder="Например, Мадина" maxlength="30">
+  <h2>Ваше имя на этом телефоне</h2>
+  <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b>${esc(WHO||'Не указано')}</b><button class="btn sm" data-a="who">Изменить</button></div>
   <h2>Валюта</h2>
   <div class="chips">${['сом','₸','₽','$'].map(c=>`<button class="chip ${S.settings.cur===c?'on':''}" data-a="cur" data-k="${c}">${c}</button>`).join('')}</div>
   <h2>Данные</h2>
@@ -870,14 +920,14 @@ function deliveryForm(d,opts={}){
       if(m.pay==='part'&&!(num(f.payAmt.value)>0))return toast('Введите сумму оплаты');
       busy=true;
       const old=d?{...d}:null;
-      const o={...(d||{}),id:d?d.id:uid(),ts:d?d.ts:Date.now(),date:f.date.value||today(),shopId:m.shopId,items,comment:f.comment.value.trim()};
+      const o={...(d||{}),id:d?d.id:uid(),ts:d?d.ts:Date.now(),by:d?(d.by||''):WHO,date:f.date.value||today(),shopId:m.shopId,items,comment:f.comment.value.trim()};
       if(n)S.deliveries.push(o);else S.deliveries[S.deliveries.findIndex(x=>x.id===d.id)]=o;
       // оплата при поставке — один связанный платёж, без дублей
       const total=dTotal(o),rest=Math.max(0,total-Math.max(0,otherPaid)),amt=r2(m.pay==='now'?rest:m.pay==='part'?Math.min(num(f.payAmt.value),rest):0);
       const keys=['ref',mk(o.date)];if(old)keys.push(mk(old.date));
       const lp=S.payments.find(p=>p.src===o.id);
       if(lp){keys.push(mk(lp.date));if(amt>0){Object.assign(lp,{amount:amt,date:o.date,shopId:o.shopId,deliveryId:o.id})}else S.payments=S.payments.filter(p=>p!==lp)}
-      else if(amt>0)S.payments.push({id:uid(),ts:Date.now(),date:o.date,shopId:o.shopId,amount:amt,deliveryId:o.id,src:o.id,comment:''});
+      else if(amt>0)S.payments.push({id:uid(),ts:Date.now(),by:WHO,date:o.date,shopId:o.shopId,amount:amt,deliveryId:o.id,src:o.id,comment:''});
       if(f.asTpl&&f.asTpl.checked){S.templates.push({id:uid(),ts:Date.now(),name:f.tplName.value.trim()||shopN(o.shopId),shopId:o.shopId,items:o.items.map(i=>({dishId:i.dishId,qty:i.qty})),pay:m.pay==='now'?'now':'later'})}
       touch(keys);close();render();toast(n?(f.asTpl&&f.asTpl.checked?'Поставка и шаблон сохранены':'Поставка сохранена'):'Сохранено')};
     if(!n&&$('#del',sh))$('#del',sh).onclick=async()=>{
@@ -895,6 +945,7 @@ function deliveryCard(id){
   <div class="calc"><div><span>К оплате</span><b class="gd">${money(dTotal(d))}</b></div><div><span>Оплачено</span><b class="g">${money(c.paid[d.id]||0)}</b></div><div><span>Осталось</span><b class="${(c.rem[d.id]||0)>0?'rd':''}">${money(c.rem[d.id]||0)}</b></div>
   ${FIN()?`<div><span>Себестоимость</span><b>${money(dCost(d))}</b></div><div><span>Валовая прибыль</span><b>${money(dTotal(d)-dCost(d))}</b></div>`:''}${hasRet(d)?`<div><span>Возврат на сумму</span><b class="mut">${money(dRetSum(d))}</b></div>${FIN()?`<div><span>Потери на возврате (себест.)</span><b class="rd">${money(dRetLoss(d))}</b></div>`:''}`:''}</div>
   ${d.comment?`<div class="hint">${esc(d.comment)}</div>`:''}
+  ${d.by?`<div class="hint">Оформил(а): ${esc(d.by)}</div>`:''}
   <div class="row-actions">${(c.rem[d.id]||0)>0?`<button class="btn p" data-a="newPay" data-shop="${esc(d.shopId)}" data-del="${esc(d.id)}">Принять оплату</button>`:''}<button class="btn" data-a="editDel" data-id="${esc(d.id)}">Изменить</button><button class="btn" data-a="retDel" data-id="${esc(d.id)}">Оформить возврат</button><button class="btn" data-a="copyDel" data-id="${esc(d.id)}">Повторить</button><button class="btn" data-a="tplFromDel" data-id="${esc(d.id)}">Сделать шаблоном</button></div>`)}
 function quickDish(parentSh,cb){// форма поставки сохраняется и возвращается после добавления блюда
   const st0=$('#sheet').scrollTop;const nodes=[...parentSh.childNodes];
@@ -944,7 +995,7 @@ function payForm(p,opts={}){
       f.shop.classList.toggle('err',!m.shopId);f.amount.classList.toggle('err',!(amt>0));
       if(!m.shopId)return toast('Выберите магазин');if(!(amt>0))return toast('Введите сумму');
       busy=true;const keys=[];
-      const o={...(p||{}),id:p?p.id:uid(),ts:p?p.ts:Date.now(),shopId:m.shopId,amount:amt,date:f.date.value||today(),deliveryId:f.del.value||'',comment:f.comment.value.trim()};
+      const o={...(p||{}),id:p?p.id:uid(),ts:p?p.ts:Date.now(),by:p?(p.by||''):WHO,shopId:m.shopId,amount:amt,date:f.date.value||today(),deliveryId:f.del.value||'',comment:f.comment.value.trim()};
       if(n)S.payments.push(o);else{keys.push(mk(p.date));S.payments[S.payments.findIndex(x=>x.id===p.id)]=o}
       keys.push(mk(o.date));touch(keys);close();render();toast(n?'Оплата принята':'Сохранено')};
     if(!n&&$('#del',sh))$('#del',sh).onclick=async()=>{if(!await ask('Удалить платёж?',`${esc(shopN(p.shopId))} — ${money(p.amount)}<div class="sub">Долг магазина снова увеличится.</div>`,'Удалить',true))return;
@@ -970,7 +1021,7 @@ function expForm(x){
     if(n)setTimeout(()=>f.amount.focus(),250);
     let busy=false;
     f.onsubmit=e=>{e.preventDefault();if(busy)return;const amt=r2(num(f.amount.value));f.amount.classList.toggle('err',!(amt>0));if(!(amt>0))return toast('Введите сумму');
-      busy=true;const o={...x,id:x.id||uid(),ts:x.ts||Date.now(),date:f.date.value||today(),name:f.name.value.trim(),catId:sel.cat,amount:amt,comment:f.comment.value.trim()};
+      busy=true;const o={...x,id:x.id||uid(),ts:x.ts||Date.now(),by:x.by||WHO,date:f.date.value||today(),name:f.name.value.trim(),catId:sel.cat,amount:amt,comment:f.comment.value.trim()};
       const keys=[mk(o.date)];if(n)S.expenses.push(o);else{keys.push(mk(x.date));S.expenses[S.expenses.findIndex(y=>y.id===x.id)]=o}
       touch(keys);close();render();toast(n?'Расход добавлен':'Сохранено')};
     if(!n&&$('#del',sh))$('#del',sh).onclick=async()=>{if(!await ask('Удалить расход?',`${esc(x.name||(cat(x.catId)||{}).name||'')} — ${money(x.amount)}`,'Удалить',true))return;
@@ -1076,6 +1127,10 @@ const A={
     if(pinBuf.length===4){const ok=pinHash(pinBuf)===S.settings.pin;const rem=$('#remember')&&$('#remember').checked;pinBuf='';
       if(ok){setUnlock(true,rem);render();toast('Финансы открыты')}else{const d=$('#dots');d.classList.add('bad');setTimeout(()=>{d.classList.remove('bad');$$('#dots i').forEach(x=>x.classList.remove('f'))},400);toast('Неверный пароль')}}},
   setPin:()=>pinForm(),
+  who:()=>nameSheet(),
+  startShift:()=>startShift(),
+  endShift:el=>endShiftSheet(el.dataset.id),
+  endShiftOwner:el=>endShiftSheet(el.dataset.id,true),
   fbRetry:()=>location.reload(),
   editShop:el=>shopForm(S.shops.find(x=>x.id===el.dataset.id)),
   openShop:el=>shopCard(el.dataset.id),
@@ -1102,7 +1157,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!
 document.addEventListener('change',e=>{const el=e.target;
   if(el.dataset.per){const k=el.dataset.per;P[k]={...P[k],[el.dataset.f]:el.value};savePrefs();render()}
   if(el.dataset.sel){st[el.dataset.sel]=el.value;render()}
-  if(el.dataset.name){S.settings.name=el.value.trim();touch('ref');toast('Имя сохранено')}});
+});
 let inT=null;
 document.addEventListener('input',e=>{const el=e.target;if(!el.dataset.in)return;st[el.dataset.in]=el.value;clearTimeout(inT);inT=setTimeout(()=>{const pos=el.selectionStart;render();const n=$(`[data-in="${el.dataset.in}"]`);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}},220)});
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')close()});
@@ -1122,7 +1177,7 @@ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}ca
 if(!window.claude&&location.protocol==='https:'){
   try{if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
 initCloud();
-if(USE_FB){if(bizCode)fbInit();else setTimeout(codeSheet,300)}
+if(USE_FB){if(bizCode){fbInit();if(!WHO)setTimeout(()=>nameSheet(),600)}else setTimeout(codeSheet,300)}
 window.__B={get fbState(){return fbState},get cloud(){return cloud},get S(){return S},calc,stats,allocate,periodRange,reportRows};
 }
 </script>
