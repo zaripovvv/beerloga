@@ -44,6 +44,8 @@ h2{font-size:18px;margin:26px 0 10px;font-weight:700;display:flex;align-items:ce
 h2 small{font-size:14px;font-weight:500;color:var(--mut)}
 .mut{color:var(--mut)}.g{color:var(--green)}.rd{color:var(--red)}.gd{color:var(--gold)}
 .nw{white-space:nowrap}
+.by{text-align:center;margin:34px 0 4px;font-size:13px;color:#6f6b63;letter-spacing:.02em}
+.by b{color:var(--gold);font-weight:600}
 </style>
 <header class="top"><div class="top-in">
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#e0b04a"/><g fill="#0b0b0c"><ellipse cx="16" cy="20.5" rx="6.2" ry="5.2"/><ellipse cx="8.6" cy="13.6" rx="2.3" ry="3"/><ellipse cx="13" cy="9.2" rx="2.3" ry="3.1"/><ellipse cx="19" cy="9.2" rx="2.3" ry="3.1"/><ellipse cx="23.4" cy="13.6" rx="2.3" ry="3"/></g></svg>BEERLOGA</div>
@@ -433,7 +435,8 @@ function vHome(){
     <li class="${S.deliveries.length?'done':''}">Оформите первую поставку<button class="btn sm" data-a="newDel">Поставка</button></li></ol>
     <div class="hint">Расходы и оплаты добавляйте по мере появления — всё посчитается само.</div></div>`:''}
   <h2>Последние операции ${recent.length?'<button class="btn sm" data-a="ftab" data-f="hist">Вся история</button>':''}</h2>
-  <div class="list">${recent.length?recent.map(opRow).join(''):'<div class="card empty">Пока нет операций</div>'}</div>`}
+  <div class="list">${recent.length?recent.map(opRow).join(''):'<div class="card empty">Пока нет операций</div>'}</div>
+  <div class="by">BEERLOGA · by <b>Zinur</b></div>`}
 function greet(){const h=new Date().getHours(),g=h<5?'Доброй ночи':h<12?'Доброе утро':h<18?'Добрый день':'Добрый вечер',n=String(S.settings.name||'').trim();return n?g+', '+n+'!':g}
 
 /* ============ ПОСТАВКИ ============ */
@@ -584,7 +587,8 @@ function vSet(){
   <div class="chips">${['сом','₸','₽','$'].map(c=>`<button class="chip ${S.settings.cur===c?'on':''}" data-a="cur" data-k="${c}">${c}</button>`).join('')}</div>
   <h2>Данные</h2>
   <div class="card"><div class="hint" style="margin-top:0">Блюд: ${S.dishes.length} · магазинов: ${S.shops.length} · поставок: ${S.deliveries.length} · платежей: ${S.payments.length} · расходов: ${S.expenses.length}</div>
-  <button class="btn d w" style="margin-top:12px" data-a="wipe">Удалить все данные</button></div>`}
+  <button class="btn d w" style="margin-top:12px" data-a="wipe">Удалить все данные</button></div>
+  <div class="by">Приложение сделал <b>Zinur</b> для мамы ♥</div>`}
 
 /* ============ рендер ============ */
 function render(){renderNav();$('#view').innerHTML=({home:vHome,deliveries:vDeliveries,dishes:vDishes,shops:vShops,finance:vFinance})[tab]();setSync();banner()}
