@@ -745,7 +745,7 @@ function dishForm(d,after){
   <div class="calc" id="dc"></div>
   <label class="f">Розничная цена (необязательно)</label><input class="in" name="retail" inputmode="decimal" value="${esc(d.retail)}">
   <label class="f">Комментарий</label><textarea class="in" name="comment">${esc(d.comment)}</textarea>
-  <div class="btns">${n?'':'<button type="button" class="btn d" id="del">Удалить</button>'}<button class="btn p">Сохранить</button></div></form>`,sh=>{
+  <div class="btns">${n||!FIN()?'':'<button type="button" class="btn d" id="del">Удалить</button>'}<button class="btn p">Сохранить</button></div></form>`,sh=>{
     const f=$('#fm',sh),sel={cat:d.cat,unit:d.unit};
     chipGroups(sh,sel);
     const upd=()=>{const k=dishCalc(num(f.cost.value),num(f.price.value));$('#dc',sh).innerHTML=`<div><span>Прибыль с 1 ${esc(sel.unit==='кг'?'кг':'шт.')}</span><b class="${k.p<0?'rd':'g'}">${money(k.p)}</b></div><div><span>Наценка</span><b>${pct(k.markup)}</b></div><div><span>Рентабельность продаж</span><b>${pct(k.margin)}</b></div>`};
@@ -758,7 +758,7 @@ function dishForm(d,after){
       const o={...d,id:d.id||uid(),name,cat:sel.cat,unit:sel.unit,cost:r2(cost),price:r2(price),retail:f.retail.value.trim()?r2(num(f.retail.value)):'',comment:f.comment.value.trim()};
       if(n){o.ts=Date.now();S.dishes.push(o)}else S.dishes[S.dishes.findIndex(x=>x.id===d.id)]=o;
       touch('ref');close();render();toast(n?'Блюдо добавлено':'Сохранено');if(after)after(o)};
-    if(!n)$('#del',sh).onclick=async()=>{const used=S.deliveries.some(x=>x.items.some(i=>i.dishId===d.id));
+    if(!n&&$('#del',sh))$('#del',sh).onclick=async()=>{const used=S.deliveries.some(x=>x.items.some(i=>i.dishId===d.id));
       if(!await ask('Удалить блюдо?',esc(d.name)+(used?'<div class="sub">Прошлые поставки с этим блюдом сохранятся.</div>':''),'Удалить',true))return;
       const prev=snapshot();S.dishes=S.dishes.filter(x=>x.id!==d.id);touch('ref');render();undoable(prev,'Блюдо удалено')}})}
 function chipGroups(sh,sel){$$('[data-group]',sh).forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;sel[g.dataset.group]=b.dataset.v;$$('.chip',g).forEach(x=>x.classList.toggle('on',x===b))}))}
@@ -772,13 +772,13 @@ function shopForm(s,after){
   <div class="two"><div><label class="f">Контактное лицо</label><input class="in" name="contact" value="${esc(s.contact)}"></div>
   <div><label class="f">Телефон</label><input class="in" name="phone" type="tel" value="${esc(s.phone)}"></div></div>
   <label class="f">Комментарий</label><textarea class="in" name="comment">${esc(s.comment)}</textarea>
-  <div class="btns">${n?'':'<button type="button" class="btn d" id="del">Удалить</button>'}<button class="btn p">Сохранить</button></div></form>`,sh=>{
+  <div class="btns">${n||!FIN()?'':'<button type="button" class="btn d" id="del">Удалить</button>'}<button class="btn p">Сохранить</button></div></form>`,sh=>{
     const f=$('#fm',sh);if(n)setTimeout(()=>f.name.focus(),250);
     f.onsubmit=e=>{e.preventDefault();const name=f.name.value.trim();f.name.classList.toggle('err',!name);if(!name)return toast('Введите название магазина');
       const o={...s,id:s.id||uid(),name,address:f.address.value.trim(),contact:f.contact.value.trim(),phone:f.phone.value.trim(),comment:f.comment.value.trim()};
       if(n){o.ts=Date.now();S.shops.push(o)}else S.shops[S.shops.findIndex(x=>x.id===s.id)]=o;
       touch('ref');close();render();toast(n?'Магазин добавлен':'Сохранено');if(after)after(o)};
-    if(!n)$('#del',sh).onclick=async()=>{const used=S.deliveries.some(x=>x.shopId===s.id)||S.payments.some(x=>x.shopId===s.id);
+    if(!n&&$('#del',sh))$('#del',sh).onclick=async()=>{const used=S.deliveries.some(x=>x.shopId===s.id)||S.payments.some(x=>x.shopId===s.id);
       if(used){toast('Сначала удалите поставки и платежи этого магазина');return}
       if(!await ask('Удалить магазин?',esc(s.name),'Удалить',true))return;
       const prev=snapshot();S.shops=S.shops.filter(x=>x.id!==s.id);touch('ref');render();undoable(prev,'Магазин удалён')}})}
@@ -829,7 +829,7 @@ function deliveryForm(d,opts={}){
   ${otherPaid>0.009?`<div class="sub">Уже оплачено отдельными платежами: ${money(otherPaid)}</div>`:''}
   <label class="f">Комментарий</label><textarea class="in" name="comment" placeholder="Необязательно">${esc(m.comment)}</textarea>
   ${n&&!opts.tpl?`<label class="sw" style="border:0;margin-top:6px"><span>Сохранить как шаблон<br><span class="mut" style="font-size:14px">Для поставок, которые повторяются каждый день</span></span><input type="checkbox" name="asTpl"></label><input class="in" name="tplName" placeholder="Название шаблона, например «Ромашка — утро»" hidden>`:''}
-  <div class="btns">${n?'':'<button type="button" class="btn d" id="del">Удалить</button>'}<button class="btn p" id="save">Сохранить</button></div></form>`,sh=>{
+  <div class="btns">${n||!FIN()?'':'<button type="button" class="btn d" id="del">Удалить</button>'}<button class="btn p" id="save">Сохранить</button></div></form>`,sh=>{
     const f=$('#fm',sh);let ret=!!showRet;
     const again=()=>{const el=$('#again',sh);if(!n||src||!m.shopId){el.innerHTML='';return}
       const empty=m.items.every(i=>!i.dishId);const ld=lastDel(m.shopId);const tp=S.templates.filter(t=>t.shopId===m.shopId);
@@ -880,7 +880,7 @@ function deliveryForm(d,opts={}){
       else if(amt>0)S.payments.push({id:uid(),ts:Date.now(),date:o.date,shopId:o.shopId,amount:amt,deliveryId:o.id,src:o.id,comment:''});
       if(f.asTpl&&f.asTpl.checked){S.templates.push({id:uid(),ts:Date.now(),name:f.tplName.value.trim()||shopN(o.shopId),shopId:o.shopId,items:o.items.map(i=>({dishId:i.dishId,qty:i.qty})),pay:m.pay==='now'?'now':'later'})}
       touch(keys);close();render();toast(n?(f.asTpl&&f.asTpl.checked?'Поставка и шаблон сохранены':'Поставка сохранена'):'Сохранено')};
-    if(!n)$('#del',sh).onclick=async()=>{
+    if(!n&&$('#del',sh))$('#del',sh).onclick=async()=>{
       if(!await ask('Удалить поставку?',`${esc(shopN(d.shopId))}, ${esc(fmtD(d.date))} — ${money(dTotal(d))}${linked?'<div class="sub">Оплата при поставке тоже удалится.</div>':''}`,'Удалить',true))return;
       const prev=snapshot();const keys=[mk(d.date)];if(linked)keys.push(mk(linked.date));
       S.deliveries=S.deliveries.filter(x=>x.id!==d.id);S.payments=S.payments.filter(p=>p.src!==d.id);
@@ -918,7 +918,7 @@ function payForm(p,opts={}){
   <label class="f">Зачесть</label><select class="in" name="del"></select>
   <div class="calc" id="prev"></div>
   <label class="f">Комментарий</label><input class="in" name="comment" value="${esc(m.comment)}" placeholder="Необязательно">
-  <div class="btns">${n?'':'<button type="button" class="btn d" id="del">Удалить</button>'}<button class="btn p">Сохранить</button></div></form>`,sh=>{
+  <div class="btns">${n||!FIN()?'':'<button type="button" class="btn d" id="del">Удалить</button>'}<button class="btn p">Сохранить</button></div></form>`,sh=>{
     const f=$('#fm',sh);
     const others=()=>S.payments.filter(x=>!p||x.id!==p.id);
     const draw=()=>{m.shopId=f.shop.value;
@@ -947,7 +947,7 @@ function payForm(p,opts={}){
       const o={...(p||{}),id:p?p.id:uid(),ts:p?p.ts:Date.now(),shopId:m.shopId,amount:amt,date:f.date.value||today(),deliveryId:f.del.value||'',comment:f.comment.value.trim()};
       if(n)S.payments.push(o);else{keys.push(mk(p.date));S.payments[S.payments.findIndex(x=>x.id===p.id)]=o}
       keys.push(mk(o.date));touch(keys);close();render();toast(n?'Оплата принята':'Сохранено')};
-    if(!n)$('#del',sh).onclick=async()=>{if(!await ask('Удалить платёж?',`${esc(shopN(p.shopId))} — ${money(p.amount)}<div class="sub">Долг магазина снова увеличится.</div>`,'Удалить',true))return;
+    if(!n&&$('#del',sh))$('#del',sh).onclick=async()=>{if(!await ask('Удалить платёж?',`${esc(shopN(p.shopId))} — ${money(p.amount)}<div class="sub">Долг магазина снова увеличится.</div>`,'Удалить',true))return;
       const prev=snapshot();S.payments=S.payments.filter(x=>x.id!==p.id);touch(mk(p.date));render();undoable(prev,'Платёж удалён')}})}
 
 /* ============ РАСХОД ============ */
@@ -961,7 +961,7 @@ function expForm(x){
   <label class="f">Название</label><input class="in" name="name" value="${esc(x.name)}" placeholder="Например, курица 5 кг (необязательно)">
   <label class="f">Дата</label><input class="in" type="date" name="date" value="${esc(x.date)}">
   <label class="f">Комментарий</label><input class="in" name="comment" value="${esc(x.comment)}" placeholder="Необязательно">
-  <div class="btns">${n?'':'<button type="button" class="btn d" id="del">Удалить</button>'}<button class="btn p">Сохранить</button></div></form>`,sh=>{
+  <div class="btns">${n||!FIN()?'':'<button type="button" class="btn d" id="del">Удалить</button>'}<button class="btn p">Сохранить</button></div></form>`,sh=>{
     const f=$('#fm',sh);draw(sh);
     $('[data-group=cat]',sh).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
       if(b.dataset.newcat){const box=document.createElement('div');box.className='two';box.style.marginTop='8px';box.innerHTML='<input class="in" placeholder="Название категории"><button type="button" class="btn">Добавить</button>';b.parentNode.after(box);const inp=box.firstElementChild;inp.focus();
@@ -973,7 +973,7 @@ function expForm(x){
       busy=true;const o={...x,id:x.id||uid(),ts:x.ts||Date.now(),date:f.date.value||today(),name:f.name.value.trim(),catId:sel.cat,amount:amt,comment:f.comment.value.trim()};
       const keys=[mk(o.date)];if(n)S.expenses.push(o);else{keys.push(mk(x.date));S.expenses[S.expenses.findIndex(y=>y.id===x.id)]=o}
       touch(keys);close();render();toast(n?'Расход добавлен':'Сохранено')};
-    if(!n)$('#del',sh).onclick=async()=>{if(!await ask('Удалить расход?',`${esc(x.name||(cat(x.catId)||{}).name||'')} — ${money(x.amount)}`,'Удалить',true))return;
+    if(!n&&$('#del',sh))$('#del',sh).onclick=async()=>{if(!await ask('Удалить расход?',`${esc(x.name||(cat(x.catId)||{}).name||'')} — ${money(x.amount)}`,'Удалить',true))return;
       const prev=snapshot();S.expenses=S.expenses.filter(y=>y.id!==x.id);touch(mk(x.date));render();undoable(prev,'Расход удалён')}})}
 function pinForm(){
   sheet(`${head('Пароль на финансы')}<form id="fm" novalidate>
@@ -989,11 +989,11 @@ function pinForm(){
 function catForm(c){const n=!c;c=c||{name:'',inCost:false};
   sheet(`${head(n?'Новая категория':'Категория')}<form id="fm"><label class="f">Название</label><input class="in" name="name" value="${esc(c.name)}">
   <label class="sw"><span>Входит в себестоимость блюд<br><span class="mut" style="font-size:14px">Для закупок продуктов и упаковки</span></span><input type="checkbox" name="inCost" ${c.inCost?'checked':''}></label>
-  <div class="btns">${n?'':'<button type="button" class="btn d" id="del">Удалить</button>'}<button class="btn p">Сохранить</button></div></form>`,sh=>{const f=$('#fm',sh);
+  <div class="btns">${n||!FIN()?'':'<button type="button" class="btn d" id="del">Удалить</button>'}<button class="btn p">Сохранить</button></div></form>`,sh=>{const f=$('#fm',sh);
     f.onsubmit=e=>{e.preventDefault();const name=f.name.value.trim();if(!name)return toast('Введите название');
       if(n)S.expCats.push({id:uid(),name,inCost:f.inCost.checked});else Object.assign(S.expCats.find(x=>x.id===c.id),{name,inCost:f.inCost.checked});
       touch('ref');close();render()};
-    if(!n)$('#del',sh).onclick=()=>{if(S.expenses.some(e=>e.catId===c.id))return toast('Категория используется в расходах');S.expCats=S.expCats.filter(x=>x.id!==c.id);touch('ref');close();render()}})}
+    if(!n&&$('#del',sh))$('#del',sh).onclick=()=>{if(S.expenses.some(e=>e.catId===c.id))return toast('Категория используется в расходах');S.expCats=S.expCats.filter(x=>x.id!==c.id);touch('ref');close();render()}})}
 
 /* ============ поиск ============ */
 function searchSheet(){
