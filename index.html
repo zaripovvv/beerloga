@@ -192,6 +192,9 @@ textarea.in{min-height:70px;resize:vertical}
 .shift .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.shift .cell{background:var(--s2);border-radius:14px;padding:10px 12px}.shift .cell .lbl{font-size:13px;color:var(--mut)}.shift .cell b{display:block;font-size:17px;white-space:nowrap}
 .live{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(95,208,143,.2);display:inline-block;animation:pulse 1.6s infinite}@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(95,208,143,.05)}}
 .shift{margin-top:12px}
+.load{display:grid;gap:6px;margin-top:8px}.lrow{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:10px;align-items:center}.lrow span{font-weight:600}.lrow small{display:block;font-weight:400;color:var(--mut);font-size:12px}.lrow .in{min-height:46px;text-align:center;font-weight:700}
+.ltab{background:var(--s2);border-radius:14px;padding:6px 12px;font-size:14px}.ltab>div{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,52px);gap:6px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}.ltab>div>*:not(:first-child){text-align:right}.ltab>div:last-child{border:0}.ltab .lh{color:var(--mut);font-size:12px}.ltab .lt{font-weight:700}
+@media(max-width:380px){.ltab>div{grid-template-columns:minmax(0,1fr) repeat(4,44px);font-size:13px}}
 .kassa .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}.kassa .cell b{font-size:17px}
 @media(max-width:380px){.act{min-height:76px;font-size:15px}.big{font-size:32px}}
 </style>
@@ -519,23 +522,62 @@ const openShifts=()=>S.shifts.filter(x=>!x.end).sort((a,b)=>a.start-b.start);
 const myShift=()=>WHO?openShifts().find(x=>x.name===WHO):null;
 function shiftStats(sh){const end=sh.end||Date.now(),inS=x=>x.by===sh.name&&(x.ts||0)>=sh.start&&(x.ts||0)<=end;
   const ps=S.payments.filter(inS),ds=S.deliveries.filter(inS),ws=S.swaps.filter(inS);
-  return{swaps:sum(ws,w=>sum(w.items,i=>num(i.qty))),cash:r2(sum(ps,p=>num(p.amount))),pays:ps.length,dels:ds.length,units:sum(ds,dUnits),sum:r2(sum(ds,dTotal)),ms:end-sh.start}}
+  const per={},add=(id,name,k,q)=>{const o=per[id]||(per[id]={name,load:0,del:0,swp:0});o[k]+=q};
+  for(const l of sh.load||[])add(l.dishId,l.name,'load',num(l.qty));
+  for(const d of ds)for(const i of d.items)add(i.dishId,i.name,'del',num(i.qty));
+  for(const w of ws)for(const i of w.items)add(i.dishId,i.name,'swp',num(i.qty));
+  const rows=Object.values(per).map(o=>({...o,rest:r2(o.load-o.del-o.swp)})).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+  const hasLoad=(sh.load||[]).length>0;
+  return{rows,hasLoad,loadT:sum(rows,r=>r.load),restT:r2(sum(rows,r=>r.rest)),delQ:sum(rows,r=>r.del),swaps:sum(ws,w=>sum(w.items,i=>num(i.qty))),cash:r2(sum(ps,p=>num(p.amount))),pays:ps.length,dels:ds.length,units:sum(ds,dUnits),sum:r2(sum(ds,dTotal)),ms:end-sh.start}}
+function restTable(st){if(!st.rows.length)return'<div class="mut" style="font-size:14px">Пока нет ни загрузки, ни поставок</div>';
+  return`<div class="ltab"><div class="lh"><span>Блюдо</span><span>Взяли</span><span>Отдали</span><span>Замена</span><span>Остаток</span></div>${st.rows.map(r=>`<div><span>${esc(r.name)}</span><span>${qtyF(r.load)}</span><span>${qtyF(r.del)}</span><span>${qtyF(r.swp)}</span><b class="${r.rest<0?'rd':''}">${qtyF(r.rest)}</b></div>`).join('')}
+  <div class="lt"><span>Всего</span><span>${qtyF(st.loadT)}</span><span>${qtyF(st.delQ)}</span><span>${qtyF(st.swaps)}</span><b>${qtyF(st.restT)}</b></div></div>
+  ${st.rows.some(r=>r.rest<0)?'<div class="hint rd">Минус значит, что отдали больше, чем было записано в загрузке. Проверьте загрузку.</div>':''}
+  ${st.swaps?`<div class="hint">Забрали просроченного: ${qtyF(st.swaps)} шт.</div>`:''}`}
+function shiftCard(id){const sh=S.shifts.find(x=>x.id===id);if(!sh)return;const st=shiftStats(sh),open=!sh.end;
+  sheet(`${head('Смена · '+esc(sh.name))}<div class="mut" style="margin-top:-6px">${esc(fmtD(sh.date))} · ${hm(sh.start)}–${open?'сейчас':hm(sh.end)} · ${dur(st.ms)}${sh.openedBy&&sh.openedBy!==sh.name?' · открыл(а) '+esc(sh.openedBy):''}</div>
+  <h2 style="margin-top:16px">Остаток по блюдам</h2>${restTable(st)}
+  <div class="calc"><div><span>Принято денег</span><b class="g">${money(st.cash)}</b></div><div><span>Поставок</span><b>${st.dels}</b></div></div>
+  ${open?`<div class="row-actions"><button class="btn" data-a="editLoad" data-id="${esc(sh.id)}">Изменить загрузку</button>${sh.name===WHO||FIN()?`<button class="btn p" data-a="${sh.name===WHO?'endShift':'endShiftOwner'}" data-id="${esc(sh.id)}">Закрыть смену</button>`:''}</div>`:''}`)}
+function loadForm(sh,onSave){
+  const cur={};for(const l of(sh&&sh.load)||[])cur[l.dishId]=l.qty;
+  const names=[...new Set([WHO,...S.shifts.map(x=>x.name)].filter(Boolean))];
+  sheet(`${head(sh?'Загрузка · '+esc(sh.name):'Начать смену')}<form id="fm" novalidate>
+  ${sh?'':`<label class="f">Кто работает</label><input class="in" name="who" list="whoL" value="${esc(WHO)}" autocomplete="off"><datalist id="whoL">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+  <div class="sub">Можно открыть смену и для девочки — впишите её имя так же, как у неё в телефоне.</div>`}
+  <label class="f">Что взяли с собой</label><div class="sub">Сколько порций каждого блюда загрузили. Пустые строки не считаются.</div>
+  <div class="load">${S.dishes.slice().sort((a,b)=>a.name.localeCompare(b.name,'ru')).map(d=>`<div class="lrow"><span>${esc(d.name)}<small>${esc(d.unit)}</small></span><input class="in" data-d="${esc(d.id)}" inputmode="decimal" placeholder="0" value="${cur[d.id]!=null?esc(cur[d.id]):''}"></div>`).join('')||'<div class="mut">Блюд пока нет</div>'}</div>
+  <div class="calc" id="lt"></div>
+  <div class="btns"><button class="btn p">${sh?'Сохранить загрузку':'Начать смену'}</button></div></form>`,el=>{
+    const f=$('#fm',el);const tot=()=>{$('#lt',el).innerHTML=`<div><span>Всего взяли</span><b>${qtyF(sum($$('[data-d]',el),i=>num(i.value)))} шт.</b></div>`};
+    f.addEventListener('input',tot);tot();
+    f.onsubmit=e=>{e.preventDefault();
+      const load=$$('[data-d]',el).filter(i=>num(i.value)>0).map(i=>{const d=S.dishes.find(x=>x.id===i.dataset.d);return{dishId:d.id,name:d.name,qty:r2(num(i.value)*1000)/1000}});
+      onSave(load,f.who?f.who.value.trim():null)}})}
+
 function shiftBlock(){const mine=myShift(),others=openShifts().filter(x=>x!==mine);
   let h='<section class="card shift">';
   if(mine){const st=shiftStats(mine);
     h+=`<div class="shead"><span class="live"></span><b>Ваша смена идёт</b><span class="mut">с ${hm(mine.start)} · ${dur(st.ms)}</span></div>
     <div class="row3"><div class="cell"><span class="lbl">Принято</span><b class="g">${money(st.cash)}</b></div><div class="cell"><span class="lbl">Поставок</span><b>${st.dels}</b></div><div class="cell"><span class="lbl">Оплат</span><b>${st.pays}</b></div></div>
-    <button class="btn w" style="margin-top:12px" data-a="endShift" data-id="${esc(mine.id)}">Закрыть смену</button>`}
+    ${st.hasLoad||st.delQ?`<button class="btn w" style="margin-top:10px;justify-content:space-between" data-a="shiftCard" data-id="${esc(mine.id)}"><span>Взяли ${qtyF(st.loadT)} · осталось</span><b class="${st.restT<0?'rd':'gd'}">${qtyF(st.restT)} шт.</b></button>`:`<button class="btn w" style="margin-top:10px" data-a="editLoad" data-id="${esc(mine.id)}">Записать, что взяли с собой</button>`}
+    <button class="btn w" style="margin-top:10px" data-a="endShift" data-id="${esc(mine.id)}">Закрыть смену</button>`}
   else h+=`<div class="shead"><b>${WHO?esc(WHO)+', начнём?':'Смена'}</b><span class="mut">${others.length?'':'Сейчас никто не на смене'}</span></div>
     <button class="btn p w" style="margin-top:10px" data-a="startShift">Начать смену</button>`;
-  if(others.length)h+=`<div class="hint">Сейчас на смене: ${others.map(x=>`<b>${esc(x.name)}</b> с ${hm(x.start)}${x.date!==today()?' ('+esc(fmtD(x.date).toLowerCase())+')':''}`).join(', ')}</div>`;
+  if(others.length)h+=`<div class="hint">Сейчас на смене:</div><div class="chips" style="flex-wrap:wrap;margin-top:6px">${others.map(x=>{const st=shiftStats(x);return`<button class="chip" data-a="shiftCard" data-id="${esc(x.id)}">${esc(x.name)} с ${hm(x.start)}${st.hasLoad?' · остаток '+qtyF(st.restT):''}</button>`}).join('')}</div>`;
   return h+'</section>'}
-function startShift(){if(!WHO)return nameSheet(startShift);if(myShift())return;
-  S.shifts.push({id:uid(),name:WHO,date:today(),start:Date.now(),end:0});touch(mk(today()));render();toast('Смена началась. Удачного дня!')}
+function startShift(){if(!WHO)return nameSheet(startShift);
+  loadForm(null,(load,who)=>{const name=who||WHO;
+    if(openShifts().some(x=>x.name===name))return toast('У '+name+' уже открыта смена');
+    S.shifts.push({id:uid(),name,date:today(),start:Date.now(),end:0,load,openedBy:WHO});touch(mk(today()));close();render();
+    toast(name===WHO?'Смена началась. Удачного дня!':'Смена для '+name+' открыта')})}
+function editLoad(id){const sh=S.shifts.find(x=>x.id===id);if(!sh)return;
+  loadForm(sh,load=>{sh.load=load;touch(mk(sh.date));close();render();toast('Загрузка сохранена')})}
 function endShiftSheet(id,byOwner){const sh=S.shifts.find(x=>x.id===id);if(!sh)return;const st=shiftStats(sh);
   sheet(`${head('Закрыть смену')}<div class="mut" style="margin-top:-6px">${esc(sh.name)} · ${esc(fmtD(sh.date))} с ${hm(sh.start)} до ${hm(Date.now())} · ${dur(st.ms)}</div>
   <div class="calc"><div><span>Поставок</span><b>${st.dels} · ${qtyF(st.units)} блюд</b></div><div><span>Поставлено на</span><b>${money(st.sum)}</b></div><div><span>Оплат принято</span><b>${st.pays}</b></div>${st.swaps?`<div><span>Заменено порций</span><b>${qtyF(st.swaps)}</b></div>`:''}</div>
   <div class="hero" style="margin-top:12px;padding:16px"><div class="lbl">Сдать в кассу</div><div class="big g">${money(st.cash)}</div></div>
+  ${st.hasLoad?`<h2>Остаток продукции <small>${qtyF(st.restT)} шт.</small></h2>${restTable(st)}`:''}
   <div class="btns"><button class="btn" data-a="close">Отмена</button><button class="btn p" id="ok">Закрыть смену</button></div>`,el=>{
     $('#ok',el).onclick=()=>{sh.end=Date.now();touch(mk(sh.date));close();render();toast(byOwner?'Смена закрыта':'Смена закрыта. Спасибо!')}})}
 function vShifts(){
@@ -544,7 +586,7 @@ function vShifts(){
   return`${periodUI('sh',true)}
   ${openShifts().length?`<h2 style="margin-top:14px">Сейчас на смене</h2><div class="list">${openShifts().map(x=>{const st=shiftStats(x);return`<div class="item"><span class="ic"><span class="live"></span></span><span class="tx"><span class="t">${esc(x.name)}</span><span class="s">${esc(fmtD(x.date))} с ${hm(x.start)} · ${dur(st.ms)} · принято ${money(st.cash)}</span></span><button class="btn sm" data-a="endShiftOwner" data-id="${esc(x.id)}">Закрыть</button></div>`}).join('')}</div>`:''}
   <h2>Итог по людям</h2><div class="card">${Object.keys(per).length?Object.entries(per).sort((x,y)=>y[1].ms-x[1].ms).map(([n,o])=>`<div class="sw"><span><b>${esc(n)}</b><br><span class="mut" style="font-size:13px">смен: ${o.n} · ${dur(o.ms)} · поставок: ${o.dels}</span></span><b class="g">${money(o.cash)}</b></div>`).join(''):'<div class="mut">Смен за этот период нет</div>'}</div>
-  <h2>Все смены</h2><div class="list">${L.map(x=>{const st=shiftStats(x);return`<div class="item"><span class="ic">${ico('home','var(--gold)')}</span><span class="tx"><span class="t">${esc(x.name)}</span><span class="s">${esc(fmtD(x.date))} · ${hm(x.start)}–${x.end?hm(x.end):'идёт'} · ${dur(st.ms)} · поставок ${st.dels}</span></span><span class="v g">${money(st.cash)}<small class="mut">принято</small></span></div>`}).join('')||'<div class="card empty">Нет смен</div>'}</div>`}
+  <h2>Все смены</h2><div class="list">${L.map(x=>{const st=shiftStats(x);return`<button class="item" data-a="shiftCard" data-id="${esc(x.id)}"><span class="ic">${ico('home','var(--gold)')}</span><span class="tx"><span class="t">${esc(x.name)}</span><span class="s">${esc(fmtD(x.date))} · ${hm(x.start)}–${x.end?hm(x.end):'идёт'} · ${dur(st.ms)} · поставок ${st.dels}${st.hasLoad?' · остаток '+qtyF(st.restT):''}</span></span><span class="v g">${money(st.cash)}<small class="mut">принято</small></span></button>`}).join('')||'<div class="card empty">Нет смен</div>'}</div>`}
 
 /* ============ ГЛАВНАЯ ============ */
 function vKassa(){
@@ -1180,6 +1222,8 @@ const A={
   swapDel:el=>{const d=S.deliveries.find(x=>x.id===el.dataset.id);if(d)swapForm(null,{shop:d.shopId,items:d.items})},
   who:()=>nameSheet(),
   startShift:()=>startShift(),
+  shiftCard:el=>shiftCard(el.dataset.id),
+  editLoad:el=>editLoad(el.dataset.id),
   endShift:el=>endShiftSheet(el.dataset.id),
   endShiftOwner:el=>endShiftSheet(el.dataset.id,true),
   fbRetry:()=>location.reload(),
